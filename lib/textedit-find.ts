@@ -9,16 +9,11 @@ export function findTextMatches(content: string, query: string): TextEditMatch[]
   if (!query) return [];
 
   const matches: TextEditMatch[] = [];
-  const normalizedContent = content.toLocaleLowerCase();
-  const normalizedQuery = query.toLocaleLowerCase();
-  let searchFrom = 0;
-
-  while (searchFrom <= normalizedContent.length - normalizedQuery.length) {
-    const start = normalizedContent.indexOf(normalizedQuery, searchFrom);
-    if (start === -1) break;
-
-    matches.push({ start, end: start + query.length });
-    searchFrom = start + query.length;
+  const literalQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(literalQuery, "giu");
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(content)) !== null) {
+    matches.push({ start: match.index, end: pattern.lastIndex });
   }
 
   return matches;
