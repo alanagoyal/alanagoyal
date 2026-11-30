@@ -37,7 +37,14 @@ export function replaceAllTextMatches(
   matches: TextEditMatch[],
   replacement: string
 ): string {
-  return [...matches]
-    .reverse()
-    .reduce((nextContent, match) => replaceTextMatch(nextContent, match, replacement), content);
+  if (matches.length === 0) return content;
+
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const { start, end } of matches) {
+    parts.push(content.slice(cursor, start), replacement);
+    cursor = end;
+  }
+  parts.push(content.slice(cursor));
+  return parts.join("");
 }

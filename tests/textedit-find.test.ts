@@ -35,3 +35,12 @@ test("replaces all matches without shifting later ranges", () => {
 
   assert.equal(replaceAllTextMatches(content, matches, "hi"), "hi hi hi");
 });
+
+test("replace all preserves gaps and treats replacement text literally", () => {
+  const content = "catcat 🐈 cat!";
+  const matches = findTextMatches(content, "cat");
+
+  assert.equal(replaceAllTextMatches(content, matches, ""), " 🐈 !");
+  assert.equal(replaceAllTextMatches(content, matches, "$&cat"), "$&cat$&cat 🐈 $&cat!");
+  assert.equal(replaceAllTextMatches(content, [], "dog"), content);
+});
