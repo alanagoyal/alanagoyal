@@ -44,3 +44,20 @@ test("replace all preserves gaps and treats replacement text literally", () => {
   assert.equal(replaceAllTextMatches(content, matches, "$&cat"), "$&cat$&cat 🐈 $&cat!");
   assert.equal(replaceAllTextMatches(content, [], "dog"), content);
 });
+
+test("uses original document offsets after a length-changing lowercase mapping", () => {
+  const content = "İstanbul: cat, cat.";
+  const matches = findTextMatches(content, "cat");
+
+  assert.deepEqual(matches.map(({ start, end }) => content.slice(start, end)), ["cat", "cat"]);
+  assert.equal(replaceTextMatch(content, matches[1], "dog"), "İstanbul: cat, dog.");
+  assert.equal(replaceAllTextMatches(content, matches, "dog"), "İstanbul: dog, dog.");
+});
+
+test("finds literal punctuation and backslashes in a case-insensitive query", () => {
+  const query = "[a].*(b)?^$|+{2}\\\\";
+  assert.deepEqual(findTextMatches(query.toUpperCase() + query, query), [
+    { start: 0, end: query.length },
+    { start: query.length, end: query.length * 2 },
+  ]);
+});
