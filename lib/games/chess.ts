@@ -65,15 +65,17 @@ function evaluate(game: Chess, perspective: Color): number {
       score += piece.color === perspective ? value : -value;
     }
   }
-  return score + (game.turn() === perspective ? game.moves().length : -game.moves().length) * 2;
+  // one ply of perft counts legal moves without formatting notation for each one.
+  const mobility = game.perft(1) * 2;
+  return score + (game.turn() === perspective ? mobility : -mobility);
 }
 
 function minimax(game: Chess, depth: number, alpha: number, beta: number, perspective: Color): number {
   if (depth === 0 || game.isGameOver()) return evaluate(game, perspective);
   const maximizing = game.turn() === perspective;
   let best = maximizing ? -Infinity : Infinity;
-  for (const move of game.moves({ verbose: true })) {
-    game.move(move);
+  for (const move of game.moves()) {
+    game.move(move, { strict: true });
     const score = minimax(game, depth - 1, alpha, beta, perspective);
     game.undo();
     if (maximizing) {
@@ -103,15 +105,20 @@ export function chooseComputerMove(
 
   const perspective = game.turn();
   const depth = difficulty === "hard" ? 3 : 2;
-  const scored = moves.map((move) => {
+  const poolSize = difficulty === "hard" ? 1 : 3;
+  const pool: { move: Move; score: number }[] = [];
+  for (const move of moves) {
+    // once the pool is full, the opponent only needs one reply that rules out a candidate.
+    const cutoff = pool.length === poolSize ? pool[poolSize - 1].score : -Infinity;
     game.move(move);
-    const score = minimax(game, depth - 1, -Infinity, Infinity, perspective);
+    const score = minimax(game, depth - 1, cutoff, Infinity, perspective);
     game.undo();
-    return { move, score };
-  });
-  scored.sort((a, b) => b.score - a.score);
-  const pool = difficulty === "medium" ? scored.slice(0, Math.min(3, scored.length)) : scored.slice(0, 1);
-  const selected = pool[Math.floor(random() * pool.length)] ?? scored[0];
+    if (score <= cutoff) continue;
+    pool.push({ move, score });
+    pool.sort((a, b) => b.score - a.score);
+    if (pool.length > poolSize) pool.pop();
+  }
+  const selected = pool[Math.floor(random() * pool.length)] ?? pool[0];
   return { from: selected.move.from, to: selected.move.to, promotion: selected.move.promotion };
 }
 
