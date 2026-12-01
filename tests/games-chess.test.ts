@@ -42,6 +42,12 @@ test("easy computer play is deterministic with an injected random source", () =>
   assert.deepEqual(move, { from: "a2", to: "a3", promotion: undefined });
 });
 
+test("medium computer play keeps all three ranked opening choices", () => {
+  const fen = new Chess().fen();
+  const moves = [0, 0.5, 0.99].map((roll) => chooseComputerMove(fen, "medium", () => roll));
+  assert.deepEqual(moves.map((move) => move && move.from + move.to), ["e2e3", "e2e4", "d2d4"]);
+});
+
 test("hard computer play takes an undefended queen", () => {
   const game = new Chess("4k3/8/8/8/3q4/2P5/8/4K3 w - - 0 1");
   const move = chooseComputerMove(game.fen(), "hard", () => 0);
