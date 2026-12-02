@@ -19,6 +19,7 @@ const cache: GitHubClientCache = {
   repoTrees: {},
   fileContents: {},
 };
+let repoListRequest: Promise<string[]> | null = null;
 const repoTreeRequests = new Map<string, Promise<GitHubTreeItem[]>>();
 let prefetchAllRepoTreesRequest: Promise<void> | null = null;
 
@@ -45,16 +46,21 @@ export async function fetchGitHubRepos(): Promise<string[]> {
     return cache.repos;
   }
 
-  try {
-    const data = await fetchGitHubJson<{ repos?: string[] }>("/api/github?type=repos", {
+  if (!repoListRequest) {
+    repoListRequest = fetchGitHubJson<{ repos?: string[] }>("/api/github?type=repos", {
       errorMessage: "Failed to fetch repos",
-    });
-    cache.repos = data.repos ?? [];
-    cache.reposFetchedAt = Date.now();
-    return cache.repos;
-  } catch {
-    return cache.repos ?? [];
+    })
+      .then((data) => {
+        cache.repos = data.repos ?? [];
+        cache.reposFetchedAt = Date.now();
+        return cache.repos;
+      })
+      .catch(() => cache.repos ?? [])
+      .finally(() => {
+        repoListRequest = null;
+      });
   }
+  return repoListRequest;
 }
 
 export async function fetchGitHubRepoTree(repo: string): Promise<GitHubTreeItem[]> {
