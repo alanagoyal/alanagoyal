@@ -108,21 +108,22 @@ export function getLocalTextFileContent(filePath: string): string | null {
   return file?.kind === "text" ? (file.content ?? null) : null;
 }
 
+const finderNameCollator = new Intl.Collator(undefined, { numeric: true });
+
 export function getLocalFinderFiles(directoryPath: string): LocalFinderItem[] {
-  const staticItems = (LOCAL_FINDER_FILES[directoryPath] ?? []).filter(
+  const items = (LOCAL_FINDER_FILES[directoryPath] ?? []).filter(
     (item) => !isTextEditPathHidden(item.path)
   );
-  const storedItems = getStoredTextEditDocumentPaths()
-    .filter((path) => path.split("/").slice(0, -1).join("/") === directoryPath)
-    .map((path) => ({
-      name: path.split("/").pop() ?? path,
-      type: "file" as const,
-      path,
-    }));
+  const seenPaths = new Set(items.map((item) => item.path));
 
-  return [...staticItems, ...storedItems]
-    .filter((item, index, items) => items.findIndex((candidate) => candidate.path === item.path) === index)
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  for (const path of getStoredTextEditDocumentPaths()) {
+    const separator = path.lastIndexOf("/");
+    if (path.substring(0, separator) !== directoryPath || seenPaths.has(path)) continue;
+    seenPaths.add(path);
+    items.push({ name: path.slice(separator + 1) || path, type: "file", path });
+  }
+
+  return items.sort((a, b) => finderNameCollator.compare(a.name, b.name));
 }
 
 export function getAllLocalFinderFiles(): Record<string, LocalFinderItem[]> {
