@@ -1,0 +1,9 @@
+{
+  "setup": "npm install",
+  "run": {
+    "web": {
+      "command": "npx next dev --port $MAINFRAME_PORT",
+      "default": true
+    }
+  }
+}
