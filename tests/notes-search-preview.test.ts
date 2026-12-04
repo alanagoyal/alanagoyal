@@ -83,3 +83,15 @@ test("searches visible note text instead of hidden Markdown link targets", () =>
     ["visible-match"],
   );
 });
+
+test("repeated searches reflect edits and the active session", () => {
+  const note = makeNote({ public: false, session_id: "owner", content: "**first** draft" });
+  const notes = [note];
+
+  assert.deepEqual(searchNotes(notes, "first draft", "owner"), notes);
+  assert.deepEqual(searchNotes(notes, "first draft", "visitor"), []);
+
+  note.content = "**final** draft";
+  assert.deepEqual(searchNotes(notes, "first draft", "owner"), []);
+  assert.deepEqual(searchNotes(notes, " FINAL draft ", "owner"), notes);
+});
