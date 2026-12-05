@@ -154,7 +154,7 @@ export function cacheTextEditContent(filePath: string, content: string): void {
 // File Modified Dates
 // =============================================================================
 
-function loadFileModifiedDates(): Record<string, number> {
+export function loadFileModifiedDates(): Record<string, number> {
   if (typeof window === "undefined") return {};
   try {
     const saved = localStorage.getItem(FILE_MODIFIED_DATES_KEY);
@@ -162,9 +162,4 @@ function loadFileModifiedDates(): Record<string, number> {
   } catch {
     return {};
   }
-}
-
-export function getFileModifiedDate(filePath: string): number | undefined {
-  const dates = loadFileModifiedDates();
-  return dates[filePath];
 }

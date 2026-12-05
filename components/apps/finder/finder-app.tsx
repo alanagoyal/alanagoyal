@@ -18,7 +18,7 @@ import {
 } from "@/lib/file-route-utils";
 import { getFinderVisibleApps } from "@/lib/app-availability";
 import {
-  getFileModifiedDate,
+  loadFileModifiedDates,
   TEXTEDIT_DOCUMENTS_CHANGED_EVENT,
 } from "@/lib/file-storage";
 import { loadFinderPath, saveFinderPath } from "@/lib/sidebar-persistence";
@@ -471,6 +471,8 @@ export function FinderApp({
   const sortedRecentFiles = useMemo(() => {
     // Force recalculation when file modified timestamps are bumped via context.
     void fileModifiedVersion;
+    if (!githubRecentFiles.length && !recents.length) return [];
+    const modifiedDates = loadFileModifiedDates();
     const allFiles: Array<{ file: FileItem; timestamp: number }> = [];
     const seenPaths = new Set<string>();
 
@@ -478,7 +480,7 @@ export function FinderApp({
     for (const gf of githubRecentFiles) {
       const fullPath = `${PROJECTS_DIR}/${gf.repo}/${gf.path}`;
       const githubTime = new Date(gf.modifiedAt).getTime();
-      const textEditTime = getFileModifiedDate(fullPath);
+      const textEditTime = modifiedDates[fullPath];
       const effectiveTime = textEditTime && textEditTime > githubTime ? textEditTime : githubTime;
 
       seenPaths.add(fullPath);
@@ -495,7 +497,7 @@ export function FinderApp({
     // Add local recents not in GitHub files
     for (const r of recents) {
       if (!seenPaths.has(r.path)) {
-        const textEditTime = getFileModifiedDate(r.path);
+        const textEditTime = modifiedDates[r.path];
         const effectiveTime = textEditTime || r.accessedAt;
         allFiles.push({
           file: { name: r.name, type: r.type, path: r.path },
@@ -898,8 +900,8 @@ export function FinderApp({
   };
 
   // Get file timestamp - uses real modified date if available, otherwise generates pseudo-random
-  const getFileTimestamp = (file: FileItem): number => {
-    const textEditDate = getFileModifiedDate(file.path);
+  const getFileTimestamp = (file: FileItem, modifiedDates: Record<string, number>): number => {
+    const textEditDate = modifiedDates[file.path];
 
     // Check if this is a GitHub file
     const githubFile = githubRecentFiles.find(gf =>
@@ -949,7 +951,7 @@ export function FinderApp({
   };
 
   const getFileDate = (file: FileItem): string =>
-    formatDateString(new Date(getFileTimestamp(file)));
+    formatDateString(new Date(getFileTimestamp(file, loadFileModifiedDates())));
 
   // Get file kind description
   const getFileKind = (file: FileItem): string => {
@@ -1089,11 +1091,12 @@ export function FinderApp({
 
   // Render desktop list view
   const renderDesktopListView = () => {
+    const modifiedDates = files.length ? loadFileModifiedDates() : {};
     const visibleFiles = sortFinderEntries(
       files.map((file) => ({
         ...file,
         kind: getFileKind(file),
-        modifiedAt: getFileTimestamp(file),
+        modifiedAt: getFileTimestamp(file, modifiedDates),
       })),
       activeListSort
     );
@@ -1126,13 +1129,13 @@ export function FinderApp({
                 "w-32 text-left truncate",
                 selectedFile === file.path ? "text-white/80" : "text-zinc-500 dark:text-zinc-400"
               )}>
-                {getFileKind(file)}
+                {file.kind}
               </div>
               <div className={cn(
                 "w-52 text-left truncate",
                 selectedFile === file.path ? "text-white/80" : "text-zinc-500 dark:text-zinc-400"
               )}>
-                {getFileDate(file)}
+                {formatDateString(new Date(file.modifiedAt))}
               </div>
             </button>
           ))}
