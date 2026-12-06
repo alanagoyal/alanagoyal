@@ -10,14 +10,14 @@ interface GitHubClientCache {
   repos: string[] | null;
   reposFetchedAt: number;
   repoTrees: Record<string, GitHubTreeItem[]>;
-  fileContents: Record<string, string>;
+  fileContents: Map<string, Promise<string>>;
 }
 
 const cache: GitHubClientCache = {
   repos: null,
   reposFetchedAt: 0,
   repoTrees: {},
-  fileContents: {},
+  fileContents: new Map(),
 };
 let repoListRequest: Promise<string[]> | null = null;
 const repoTreeRequests = new Map<string, Promise<GitHubTreeItem[]>>();
@@ -106,22 +106,26 @@ async function runPrefetchAllRepoTrees(): Promise<void> {
   await Promise.all(Array.from({ length: Math.min(concurrency, repos.length) }, () => next()));
 }
 
-export async function fetchGitHubFileContent(repo: string, path: string): Promise<string> {
+export function fetchGitHubFileContent(repo: string, path: string): Promise<string> {
   const cacheKey = `${repo}/${path}`;
-  if (cacheKey in cache.fileContents) {
-    return cache.fileContents[cacheKey];
-  }
+  const cached = cache.fileContents.get(cacheKey);
+  if (cached) return cached;
 
-  const data = await fetchGitHubJson<{ content?: string }>(
+  const request = fetchGitHubJson<{ content?: string }>(
     `/api/github?type=file&repo=${encodeURIComponent(repo)}&path=${encodeURIComponent(path)}`,
     {
       errorMessage: "Failed to fetch file",
       notFoundMessage: "File not found",
     }
-  );
-  const content = data.content ?? "";
-  cache.fileContents[cacheKey] = content;
-  return content;
+  )
+    .then((data) => data.content ?? "")
+    .catch((error) => {
+      cache.fileContents.delete(cacheKey);
+      throw error;
+    });
+
+  cache.fileContents.set(cacheKey, request);
+  return request;
 }
 
 export async function fetchGitHubFileContentOrNull(
