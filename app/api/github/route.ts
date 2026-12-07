@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const type = searchParams.get("type");
   const repo = searchParams.get("repo")?.trim();
-  const path = searchParams.get("path")?.trim();
+  const path = searchParams.get("path");
 
   if (!type || !ALLOWED_TYPES.has(type)) {
     return NextResponse.json(

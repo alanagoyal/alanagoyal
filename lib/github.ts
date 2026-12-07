@@ -137,10 +137,11 @@ export async function fetchFileContent(
 ): Promise<string> {
   const cacheKey = `file:${GITHUB_USERNAME}/${repo}/${path}`;
   const cached = getCached<string>(cacheKey, CACHE_TTL_FILES);
-  if (cached) return cached;
+  if (cached !== null) return cached;
 
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
   const response = await fetch(
-    `https://api.github.com/repos/${GITHUB_USERNAME}/${repo}/contents/${path}`,
+    `https://api.github.com/repos/${GITHUB_USERNAME}/${repo}/contents/${encodedPath}`,
     {
       headers: {
         Accept: "application/vnd.github.v3+json",
@@ -158,7 +159,7 @@ export async function fetchFileContent(
   const data = await response.json();
 
   // GitHub returns base64 encoded content for files
-  if (data.encoding === "base64" && data.content) {
+  if (data.encoding === "base64" && typeof data.content === "string") {
     const content = Buffer.from(data.content, "base64").toString("utf-8");
     setCache(cacheKey, content);
     return content;
@@ -167,6 +168,10 @@ export async function fetchFileContent(
   // For large files, GitHub returns a download URL
   if (data.download_url) {
     const fileResponse = await fetch(data.download_url);
+    if (!fileResponse.ok) {
+      if (fileResponse.status === 404) throw new Error("File not found");
+      throw new Error(`GitHub download error: ${fileResponse.status}`);
+    }
     const content = await fileResponse.text();
     setCache(cacheKey, content);
     return content;
