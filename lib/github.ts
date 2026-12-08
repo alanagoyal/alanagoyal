@@ -190,6 +190,12 @@ export interface RecentlyModifiedFile {
   modifiedAt: string;
 }
 
+function comparePaths(a: RecentlyModifiedFile, b: RecentlyModifiedFile): number {
+  const left = `${a.repo}/${a.path}`;
+  const right = `${b.repo}/${b.path}`;
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 interface GitHubPushEvent {
   type: string;
   repo: {
@@ -306,6 +312,7 @@ export async function fetchRecentlyModifiedFiles(): Promise<RecentlyModifiedFile
           const commitDetail: GitHubCommitDetail = await commitResponse.json();
           const files = commitDetail.files || [];
 
+          const modifiedAt = commitDetail.commit.author.date;
           for (const file of files) {
             // Skip deleted files
             if (file.status === "removed") continue;
@@ -313,11 +320,12 @@ export async function fetchRecentlyModifiedFiles(): Promise<RecentlyModifiedFile
             const key = `${commitInfo.repo}/${file.filename}`;
 
             // Only keep the most recent modification
-            if (!fileMap.has(key)) {
+            const previous = fileMap.get(key);
+            if (!previous || Date.parse(modifiedAt) > Date.parse(previous.modifiedAt)) {
               fileMap.set(key, {
                 path: file.filename,
                 repo: commitInfo.repo,
-                modifiedAt: commitDetail.commit.author.date,
+                modifiedAt,
               });
             }
           }
@@ -353,7 +361,8 @@ export async function fetchRecentlyModifiedFiles(): Promise<RecentlyModifiedFile
 
     // Sort by modification date (most recent first)
     const recentFiles = existingFiles.sort(
-      (a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime()
+      (a, b) => Date.parse(b.modifiedAt) - Date.parse(a.modifiedAt) ||
+        comparePaths(a, b)
     );
 
     // Limit to 50 most recent files
