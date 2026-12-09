@@ -25,10 +25,10 @@ test("the newest 50 files are independent of commit response order", async (t) =
     if (pathname.includes("/commits/")) {
       return new Promise<Response>(resolve => pending.set(pathname.split("/").pop()!, resolve));
     }
-    if (pathname.endsWith("/git/trees/main")) {
+    if (pathname.endsWith("/git/trees/HEAD")) {
       return Response.json({ tree: ["readme", ...paths].map(path => ({ path, type: "blob" })) });
     }
-    return Response.json({ default_branch: "main" });
+    throw new Error(`unexpected github request: ${pathname}`);
   });
 
   for (const order of [revisions.slice().reverse(), revisions]) {

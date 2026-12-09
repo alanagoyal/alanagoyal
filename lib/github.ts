@@ -77,32 +77,9 @@ export async function fetchRepoTree(
   );
   if (cached) return cached;
 
-  // Get the default branch first
-  const repoResponse = await fetch(
-    `https://api.github.com/repos/${GITHUB_USERNAME}/${repo}`,
-    {
-      headers: {
-        Accept: "application/vnd.github.v3+json",
-      },
-    }
-  );
-
-  if (!repoResponse.ok) {
-    if (repoResponse.status === 404) {
-      throw new Error("Repository not found");
-    }
-    if (repoResponse.status === 403) {
-      throw new Error("GitHub API rate limit exceeded");
-    }
-    throw new Error(`Failed to fetch repo info: ${repoResponse.status}`);
-  }
-
-  const repoInfo = await repoResponse.json();
-  const defaultBranch = repoInfo.default_branch || "main";
-
-  // Get the tree recursively
+  // HEAD follows the repository’s default branch.
   const treeResponse = await fetch(
-    `https://api.github.com/repos/${GITHUB_USERNAME}/${repo}/git/trees/${defaultBranch}?recursive=1`,
+    `https://api.github.com/repos/${GITHUB_USERNAME}/${repo}/git/trees/HEAD?recursive=1`,
     {
       headers: {
         Accept: "application/vnd.github.v3+json",
