@@ -204,11 +204,20 @@ interface GitHubCommitDetail {
   }>;
 }
 
+let pendingRecentFiles: Promise<RecentlyModifiedFile[]> | undefined;
+
 export async function fetchRecentlyModifiedFiles(): Promise<RecentlyModifiedFile[]> {
   const cacheKey = `recent-files:${GITHUB_USERNAME}`;
   const cached = getCached<RecentlyModifiedFile[]>(cacheKey, CACHE_TTL_RECENT_FILES);
   if (cached) return cached;
 
+  pendingRecentFiles ??= refreshRecentlyModifiedFiles(cacheKey).finally(() => {
+    pendingRecentFiles = undefined;
+  });
+  return pendingRecentFiles;
+}
+
+async function refreshRecentlyModifiedFiles(cacheKey: string): Promise<RecentlyModifiedFile[]> {
   try {
     // Fetch recent push events for the user
     const eventsResponse = await fetch(
