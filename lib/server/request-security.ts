@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 
 const SESSION_COOKIE_NAME = "anon_session_id";
 const SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
-const textEncoder = new TextEncoder();
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 const BUCKET_STALE_AFTER_MS = 2 * 60 * 60 * 1000;
 
@@ -90,27 +89,32 @@ export async function parseJsonBodyWithLimit<T>(
     }
   }
 
+  if (!request.body || request.bodyUsed || request.body.locked) {
+    return { ok: false, reason: "invalid_json" };
+  }
+
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
   let rawBody = "";
   try {
-    rawBody = await request.text();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        // The size decision is final even if the producer is slow to cancel.
+        void reader.cancel().catch(() => {});
+        return { ok: false, reason: "too_large" };
+      }
+      rawBody += decoder.decode(value, { stream: true });
+    }
+    rawBody += decoder.decode();
+    return { ok: true, body: JSON.parse(rawBody) as T };
   } catch {
     return { ok: false, reason: "invalid_json" };
-  }
-
-  const bytes = textEncoder.encode(rawBody).byteLength;
-  if (bytes > maxBytes) {
-    return { ok: false, reason: "too_large" };
-  }
-
-  if (rawBody.trim().length === 0) {
-    return { ok: false, reason: "invalid_json" };
-  }
-
-  try {
-    const body = JSON.parse(rawBody) as T;
-    return { ok: true, body };
-  } catch {
-    return { ok: false, reason: "invalid_json" };
+  } finally {
+    reader.releaseLock();
   }
 }
 
