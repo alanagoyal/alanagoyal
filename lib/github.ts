@@ -67,16 +67,25 @@ export async function fetchUserRepos(): Promise<GitHubRepo[]> {
   return repos;
 }
 
-export async function fetchRepoTree(
-  repo: string
-): Promise<{ name: string; type: "file" | "dir"; path: string }[]> {
+type RepoTree = { name: string; type: "file" | "dir"; path: string }[];
+const pendingRepoTrees = new Map<string, Promise<RepoTree>>();
+
+export async function fetchRepoTree(repo: string): Promise<RepoTree> {
   const cacheKey = `tree:${GITHUB_USERNAME}/${repo}`;
-  const cached = getCached<{ name: string; type: "file" | "dir"; path: string }[]>(
-    cacheKey,
-    CACHE_TTL_TREES
-  );
+  const cached = getCached<RepoTree>(cacheKey, CACHE_TTL_TREES);
   if (cached) return cached;
 
+  const pending = pendingRepoTrees.get(repo);
+  if (pending) return pending;
+
+  const request = loadRepoTree(repo, cacheKey).finally(() => {
+    pendingRepoTrees.delete(repo);
+  });
+  pendingRepoTrees.set(repo, request);
+  return request;
+}
+
+async function loadRepoTree(repo: string, cacheKey: string): Promise<RepoTree> {
   // HEAD follows the repository’s default branch.
   const treeResponse = await fetch(
     `https://api.github.com/repos/${GITHUB_USERNAME}/${repo}/git/trees/HEAD?recursive=1`,
