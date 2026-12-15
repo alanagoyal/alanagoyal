@@ -117,6 +117,8 @@ async function loadRepoTree(repo: string, cacheKey: string): Promise<RepoTree> {
   return items;
 }
 
+const pendingFileContents = new Map<string, Promise<string>>();
+
 export async function fetchFileContent(
   repo: string,
   path: string
@@ -125,6 +127,20 @@ export async function fetchFileContent(
   const cached = getCached<string>(cacheKey, CACHE_TTL_FILES);
   if (cached !== null) return cached;
 
+  const pending = pendingFileContents.get(cacheKey);
+  if (pending) return pending;
+
+  const request = loadFileContent(repo, path)
+    .then((content) => {
+      setCache(cacheKey, content);
+      return content;
+    })
+    .finally(() => pendingFileContents.delete(cacheKey));
+  pendingFileContents.set(cacheKey, request);
+  return request;
+}
+
+async function loadFileContent(repo: string, path: string): Promise<string> {
   const encodedPath = path.split("/").map(encodeURIComponent).join("/");
   const response = await fetch(
     `https://api.github.com/repos/${GITHUB_USERNAME}/${repo}/contents/${encodedPath}`,
@@ -146,9 +162,7 @@ export async function fetchFileContent(
 
   // GitHub returns base64 encoded content for files
   if (data.encoding === "base64" && typeof data.content === "string") {
-    const content = Buffer.from(data.content, "base64").toString("utf-8");
-    setCache(cacheKey, content);
-    return content;
+    return Buffer.from(data.content, "base64").toString("utf-8");
   }
 
   // For large files, GitHub returns a download URL
@@ -158,9 +172,7 @@ export async function fetchFileContent(
       if (fileResponse.status === 404) throw new Error("File not found");
       throw new Error(`GitHub download error: ${fileResponse.status}`);
     }
-    const content = await fileResponse.text();
-    setCache(cacheKey, content);
-    return content;
+    return fileResponse.text();
   }
 
   throw new Error("Unable to fetch file content");
