@@ -53,3 +53,33 @@ test("a failed large-file download can be retried and the recovered text is cach
   }
   assert.equal(fetch.mock.callCount(), 6);
 });
+
+test("overlapping file opens share downloads and retry after a shared failure", async (t) => {
+  let status = 503;
+  const download = "https://example.org/shared-document";
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url === download) return new Response("shared document", { status });
+    if (url.endsWith("/other.md")) {
+      return Response.json({ encoding: "base64", content: Buffer.from("other").toString("base64") });
+    }
+    return Response.json({ encoding: "none", download_url: download });
+  });
+
+  async function openTogether() {
+    return Promise.all(Array.from({ length: 12 }, () => readFile("shared.md")));
+  }
+
+  const [failed, other] = await Promise.all([openTogether(), readFile("other.md")]);
+  assert.ok(failed.every((response) => response.status === 500));
+  assert.deepEqual(await other.json(), { content: "other" });
+  assert.equal(fetch.mock.callCount(), 3);
+
+  status = 200;
+  const recovered = await openTogether();
+  const cached = await readFile("shared.md");
+  for (const response of [...recovered, cached]) {
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { content: "shared document" });
+  }
+  assert.equal(fetch.mock.callCount(), 5);
+});
