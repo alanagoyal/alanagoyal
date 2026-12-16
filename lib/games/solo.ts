@@ -162,9 +162,23 @@ export function stepSnake(snake: SnakePoint[], direction: GridDirection, food: S
 }
 
 export function createSnakeFood(snake: SnakePoint[], size = 18, random = Math.random): SnakePoint {
-  const free = Array.from({ length: size * size }, (_, index) => ({ x: index % size, y: Math.floor(index / size) }))
-    .filter((point) => !snake.some((part) => part.x === point.x && part.y === point.y));
-  return free[Math.min(free.length - 1, Math.floor(random() * free.length))] ?? { x: 0, y: 0 };
+  const occupied = new Uint8Array(size * size);
+  let freeCount = occupied.length;
+  for (const { x, y } of snake) {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= size || y < 0 || y >= size) continue;
+    const index = y * size + x;
+    if (occupied[index]) continue;
+    occupied[index] = 1;
+    freeCount -= 1;
+  }
+
+  let rank = Math.min(freeCount - 1, Math.floor(random() * freeCount));
+  for (let index = 0; index < occupied.length; index += 1) {
+    if (occupied[index]) continue;
+    if (rank === 0) return { x: index % size, y: Math.floor(index / size) };
+    rank -= 1;
+  }
+  return { x: 0, y: 0 };
 }
 
 const MEMORY_SYMBOLS = [

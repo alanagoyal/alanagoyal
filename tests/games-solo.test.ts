@@ -96,6 +96,18 @@ test("snake grows on food and collides with walls", () => {
   assert.notDeepEqual(food, { x: 0, y: 0 });
 });
 
+test("snake food selects every free square in row order for every 3x3 occupancy", () => {
+  const cells = Array.from({ length: 9 }, (_, i) => ({ x: i % 3, y: Math.floor(i / 3) }));
+  for (let mask = 0; mask < 1 << cells.length; mask += 1) {
+    const snake = cells.filter((_, i) => mask & (1 << i));
+    const free = cells.filter((_, i) => !(mask & (1 << i)));
+    free.forEach((point, rank) => {
+      assert.deepEqual(createSnakeFood(snake, 3, () => (rank + 0.5) / free.length), point);
+    });
+    assert.deepEqual(createSnakeFood(snake, 3, () => 1), free.at(-1) ?? { x: 0, y: 0 });
+  }
+});
+
 test("memory deck contains eight exact pairs", () => {
   const deck = createMemoryDeck(() => 0.5);
   assert.equal(deck.length, 16);
