@@ -101,3 +101,15 @@ test("Finder date sorting supports newest and oldest first", () => {
     ["Folder 10", "zeta.ts", "folder 2"]
   );
 });
+
+test("reuses date order with fresh rows and detects edits to sort keys", () => {
+  const sort = { key: "date", direction: "descending" } as const;
+  const rows = ["b", "a"].map(name => ({ name, kind: "text", modifiedAt: 1 }));
+  assert.deepEqual(sortFinderEntries(rows, sort), [rows[1], rows[0]]);
+  const fresh = rows.map(row => ({ ...row, kind: "folder" }));
+  assert.equal(sortFinderEntries(fresh, sort)[0], fresh[1]);
+  fresh[0].name = "0";
+  assert.equal(sortFinderEntries(fresh, sort)[0], fresh[0]);
+  fresh[1].modifiedAt++;
+  assert.equal(sortFinderEntries(fresh, sort)[0], fresh[1]);
+});

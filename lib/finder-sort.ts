@@ -54,10 +54,50 @@ export function getNextFinderSort(
   };
 }
 
+// finder rebuilds row objects on render. reuse the date order while the
+// timestamp and displayed name at every input position still match.
+interface DateOrder {
+  direction: FinderSortDirection;
+  dates: number[];
+  names: string[];
+  indices: number[];
+}
+
+let lastDateOrder: DateOrder | undefined;
+
+function sortByDate<T extends FinderSortableEntry>(
+  entries: readonly T[],
+  direction: FinderSortDirection,
+): T[] {
+  const previous = lastDateOrder;
+  if (
+    !previous ||
+    previous.direction !== direction ||
+    previous.indices.length !== entries.length ||
+    !entries.every((entry, index) =>
+      entry.modifiedAt === previous.dates[index] &&
+      (entry.displayName ?? entry.name) === previous.names[index]
+    )
+  ) {
+    const dates = entries.map(entry => entry.modifiedAt);
+    const names = entries.map(entry => entry.displayName ?? entry.name);
+    const sign = direction === "ascending" ? 1 : -1;
+    const indices = entries.map((_, index) => index).sort((left, right) => {
+      const difference = dates[left] - dates[right];
+      return difference !== 0 ? sign * difference : textCollator.compare(names[left], names[right]);
+    });
+    lastDateOrder = { direction, dates, names, indices };
+    return indices.map(index => entries[index]);
+  }
+  return previous.indices.map(index => entries[index]);
+}
+
 export function sortFinderEntries<T extends FinderSortableEntry>(
   entries: readonly T[],
   sort: FinderSort
 ): T[] {
+  if (sort.key === "date") return sortByDate(entries, sort.direction);
+
   const direction = sort.direction === "ascending" ? 1 : -1;
   const compareNames = (left: T, right: T) =>
     textCollator.compare(left.displayName ?? left.name, right.displayName ?? right.name);
@@ -68,9 +108,7 @@ export function sortFinderEntries<T extends FinderSortableEntry>(
   }
 
   return sorted.sort((left, right) => {
-    const comparison = sort.key === "kind"
-      ? textCollator.compare(left.kind, right.kind)
-      : left.modifiedAt - right.modifiedAt;
+    const comparison = textCollator.compare(left.kind, right.kind);
     return comparison !== 0 ? direction * comparison : compareNames(left, right);
   });
 }
