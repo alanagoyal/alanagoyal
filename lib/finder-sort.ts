@@ -58,31 +58,19 @@ export function sortFinderEntries<T extends FinderSortableEntry>(
   entries: readonly T[],
   sort: FinderSort
 ): T[] {
-  return entries
-    .map((entry, index) => ({ entry, index }))
-    .sort((left, right) => {
-      let comparison = 0;
+  const direction = sort.direction === "ascending" ? 1 : -1;
+  const compareNames = (left: T, right: T) =>
+    textCollator.compare(left.displayName ?? left.name, right.displayName ?? right.name);
 
-      if (sort.key === "name") {
-        comparison = textCollator.compare(
-          left.entry.displayName ?? left.entry.name,
-          right.entry.displayName ?? right.entry.name
-        );
-      } else if (sort.key === "kind") {
-        comparison = textCollator.compare(left.entry.kind, right.entry.kind);
-      } else {
-        comparison = left.entry.modifiedAt - right.entry.modifiedAt;
-      }
+  const sorted = [...entries];
+  if (sort.key === "name") {
+    return sorted.sort((left, right) => direction * compareNames(left, right));
+  }
 
-      if (comparison !== 0) {
-        return sort.direction === "ascending" ? comparison : -comparison;
-      }
-
-      const nameComparison = textCollator.compare(
-        left.entry.displayName ?? left.entry.name,
-        right.entry.displayName ?? right.entry.name
-      );
-      return nameComparison || left.index - right.index;
-    })
-    .map(({ entry }) => entry);
+  return sorted.sort((left, right) => {
+    const comparison = sort.key === "kind"
+      ? textCollator.compare(left.kind, right.kind)
+      : left.modifiedAt - right.modifiedAt;
+    return comparison !== 0 ? direction * comparison : compareNames(left, right);
+  });
 }
