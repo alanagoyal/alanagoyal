@@ -2,6 +2,7 @@ import {
   getStoredTextEditDocumentPaths,
   getTextEditContent,
   isTextEditPathHidden,
+  loadHiddenTextEditPaths,
 } from "@/lib/file-storage";
 
 export const HOME_DIR = "/Users/alanagoyal";
@@ -110,29 +111,37 @@ export function getLocalTextFileContent(filePath: string): string | null {
 
 const finderNameCollator = new Intl.Collator(undefined, { numeric: true });
 
-export function getLocalFinderFiles(directoryPath: string): LocalFinderItem[] {
-  const items = (LOCAL_FINDER_FILES[directoryPath] ?? []).filter(
-    (item) => !isTextEditPathHidden(item.path)
-  );
-  const seenPaths = new Set(items.map((item) => item.path));
+function listLocalDirectories(directoryPaths: string[]): Map<string, LocalFinderItem[]> {
+  const directories = new Map<string, LocalFinderItem[]>();
+  const hiddenPaths = new Set(loadHiddenTextEditPaths());
+  const seenPaths = new Set<string>();
+
+  for (const directory of directoryPaths) {
+    const items = (LOCAL_FINDER_FILES[directory] ?? []).filter((item) => !hiddenPaths.has(item.path));
+    directories.set(directory, items);
+    for (const item of items) seenPaths.add(item.path);
+  }
 
   for (const path of getStoredTextEditDocumentPaths()) {
     const separator = path.lastIndexOf("/");
-    if (path.substring(0, separator) !== directoryPath || seenPaths.has(path)) continue;
+    const items = directories.get(path.substring(0, separator));
+    if (!items || seenPaths.has(path)) continue;
     seenPaths.add(path);
     items.push({ name: path.slice(separator + 1) || path, type: "file", path });
   }
 
-  return items.sort((a, b) => finderNameCollator.compare(a.name, b.name));
+  for (const items of directories.values()) {
+    items.sort((a, b) => finderNameCollator.compare(a.name, b.name));
+  }
+  return directories;
+}
+
+export function getLocalFinderFiles(directoryPath: string): LocalFinderItem[] {
+  return listLocalDirectories([directoryPath]).get(directoryPath)!;
 }
 
 export function getAllLocalFinderFiles(): Record<string, LocalFinderItem[]> {
-  return Object.fromEntries(
-    Object.keys(LOCAL_FINDER_FILES).map((directoryPath) => [
-      directoryPath,
-      getLocalFinderFiles(directoryPath),
-    ])
-  );
+  return Object.fromEntries(listLocalDirectories(Object.keys(LOCAL_FINDER_FILES)));
 }
 
 export function getKnownTextEditDocumentPaths(): string[] {

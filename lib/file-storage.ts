@@ -36,7 +36,7 @@ function loadStoredTextEditDocuments(): StoredTextEditDocument[] {
   }
 }
 
-function loadHiddenTextEditPaths(): string[] {
+export function loadHiddenTextEditPaths(): string[] {
   if (typeof window === "undefined") return [];
   try {
     const saved = localStorage.getItem(TEXTEDIT_HIDDEN_PATHS_KEY);
