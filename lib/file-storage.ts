@@ -112,14 +112,30 @@ export function renameTextEditDocument(
 // TextEdit Content
 // =============================================================================
 
-function loadTextEditContents(): Record<string, string> {
-  if (typeof window === "undefined") return {};
+function loadFileMap<T>(
+  key: string,
+  isValid: (value: unknown) => value is T
+): Record<string, T> {
+  const entries: Record<string, T> = Object.create(null);
+  if (typeof window === "undefined") return entries;
   try {
-    const saved = localStorage.getItem(TEXTEDIT_CONTENTS_KEY);
-    return saved ? JSON.parse(saved) : {};
+    const saved = localStorage.getItem(key);
+    const parsed: unknown = saved && JSON.parse(saved);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      for (const [path, value] of Object.entries(parsed)) {
+        if (isValid(value)) entries[path] = value;
+      }
+    }
   } catch {
-    return {};
+    // Storage may be unavailable or contain invalid JSON.
   }
+  return entries;
+}
+
+function loadTextEditContents(): Record<string, string> {
+  return loadFileMap(TEXTEDIT_CONTENTS_KEY, (value): value is string =>
+    typeof value === "string"
+  );
 }
 
 export function getTextEditContent(filePath: string): string | undefined {
@@ -155,11 +171,7 @@ export function cacheTextEditContent(filePath: string, content: string): void {
 // =============================================================================
 
 export function loadFileModifiedDates(): Record<string, number> {
-  if (typeof window === "undefined") return {};
-  try {
-    const saved = localStorage.getItem(FILE_MODIFIED_DATES_KEY);
-    return saved ? JSON.parse(saved) : {};
-  } catch {
-    return {};
-  }
+  return loadFileMap(FILE_MODIFIED_DATES_KEY, (value): value is number =>
+    typeof value === "number"
+  );
 }
