@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getLocalFinderFiles, getLocalTextFileContent, HOME_DIR } from "../lib/file-route-utils";
 import {
   getTextEditContent,
   loadFileModifiedDates,
+  renameTextEditDocument,
   saveTextEditContent,
 } from "../lib/file-storage";
 
-test("textedit can read and save after either storage map is damaged", (t) => {
+function mockStorage(t: { after(callback: () => void): void }) {
   const values = new Map<string, string>();
   for (const [key, value] of Object.entries({
-    window: {},
+    window: new EventTarget(),
     localStorage: {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
@@ -22,6 +24,11 @@ test("textedit can read and save after either storage map is damaged", (t) => {
       else Reflect.deleteProperty(globalThis, key);
     });
   }
+  return values;
+}
+
+test("textedit can read and save after either storage map is damaged", (t) => {
+  const values = mockStorage(t);
   const path = "/Documents/draft.txt";
   for (const value of ["null", "[]", "42", '"stale"', "invalid"]) {
     values.set("textedit-file-contents", value);
@@ -39,4 +46,18 @@ test("textedit can read and save after either storage map is damaged", (t) => {
   assert.equal(getTextEditContent("valid"), "");
   assert.deepEqual(Object.keys(loadFileModifiedDates()).sort(), [path, "valid"]);
   assert.equal(loadFileModifiedDates().valid, 123);
+});
+
+test("renaming a restored sample moves the edited file without reviving the original", (t) => {
+  mockStorage(t);
+  const directory = HOME_DIR + "/Documents";
+  const sample = directory + "/hello.md";
+  const draft = directory + "/draft.md";
+
+  for (const [from, to] of [[sample, draft], [draft, sample], [sample, draft]]) {
+    renameTextEditDocument(from, to, "edited");
+    assert.deepEqual(getLocalFinderFiles(directory).map(file => file.path), [to]);
+    assert.equal(getLocalTextFileContent(from), null);
+    assert.equal(getLocalTextFileContent(to), "edited");
+  }
 });

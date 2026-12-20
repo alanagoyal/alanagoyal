@@ -2,6 +2,8 @@
 // File Storage - Persistence for TextEdit content and file metadata
 // =============================================================================
 
+import { SAMPLE_TEXTEDIT_PATH } from "./textedit-documents";
+
 const TEXTEDIT_CONTENTS_KEY = "textedit-file-contents";
 const FILE_MODIFIED_DATES_KEY = "file-modified-dates";
 const TEXTEDIT_DOCUMENTS_KEY = "textedit-user-documents";
@@ -100,7 +102,7 @@ export function renameTextEditDocument(
 
   const hiddenPaths = new Set(loadHiddenTextEditPaths());
   hiddenPaths.delete(nextPath);
-  if (!existingDocument) {
+  if (!existingDocument || previousPath === SAMPLE_TEXTEDIT_PATH) {
     hiddenPaths.add(previousPath);
   }
   localStorage.setItem(TEXTEDIT_HIDDEN_PATHS_KEY, JSON.stringify([...hiddenPaths]));

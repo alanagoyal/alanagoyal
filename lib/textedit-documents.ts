@@ -1,5 +1,7 @@
 const DEFAULT_DOCUMENT_DIRECTORY = "/Users/alanagoyal/Documents";
 
+export const SAMPLE_TEXTEDIT_PATH = `${DEFAULT_DOCUMENT_DIRECTORY}/hello.md`;
+
 function splitFileName(fileName: string): { stem: string; extension: string } {
   const extensionIndex = fileName.lastIndexOf(".");
   if (extensionIndex <= 0) return { stem: fileName, extension: "" };
