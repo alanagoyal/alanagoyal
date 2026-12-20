@@ -35,7 +35,7 @@ This note captures how file-backed document apps launch through Finder in the de
 
 - `app/(desktop)/textedit/page.tsx` and `app/(desktop)/preview/page.tsx` open document windows when a valid file is provided and otherwise defer to the desktop shell's Finder-picker behavior.
 - `lib/app-config.ts` marks Finder as a multi-window app.
-- `lib/file-route-utils.ts` is the source of truth for local sample document paths, Finder fallback targets, and local file metadata shared across Finder, TextEdit, and Preview.
+- `lib/file-route-utils.ts` defines the local sample catalog and finder fallback targets. the textedit sample path is shared with storage so renaming an edited `hello.md` also hides its bundled copy.
 - `components/desktop/desktop.tsx` focuses an existing TextEdit/Preview document window first, and only falls back to opening a centered, slightly smaller Finder window at `Documents` for TextEdit and `Desktop` for Preview when that app has no open documents.
 - `components/apps/iterm/terminal.tsx` resolves `open` targets and delegates supported image/PDF paths to the desktop shell's existing Preview launcher.
 - `components/desktop/dock.tsx` delegates closed document-app launches to the desktop shell: TextEdit creates an untitled document, while Preview opens its shared Finder picker.

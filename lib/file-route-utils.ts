@@ -1,3 +1,4 @@
+import { SAMPLE_TEXTEDIT_PATH } from "./textedit-documents";
 import {
   getStoredTextEditDocumentPaths,
   getTextEditContent,
@@ -47,7 +48,7 @@ const LOCAL_SAMPLE_FILES: LocalSampleFile[] = [
     content: "hello world!",
     directoryPath: `${HOME_DIR}/Documents`,
     kind: "text",
-    path: `${HOME_DIR}/Documents/hello.md`,
+    path: SAMPLE_TEXTEDIT_PATH,
   },
   {
     assetUrl: "/documents/Base%20Case%20Capital%20I%20-%20Form%20D.pdf",
