@@ -202,10 +202,10 @@ export function formatExposureCompensation(value: number): string {
   return `${normalized > 0 ? "+" : ""}${formatDecimal(normalized)} ev`;
 }
 
+const decimalFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
 function formatDecimal(value: number): string {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 1,
-  }).format(value);
+  return decimalFormatter.format(value);
 }
 
 function escapeRegExp(value: string): string {
