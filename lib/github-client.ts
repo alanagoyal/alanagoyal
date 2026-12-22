@@ -16,7 +16,7 @@ interface GitHubClientCache {
 const cache: GitHubClientCache = {
   repos: null,
   reposFetchedAt: 0,
-  repoTrees: {},
+  repoTrees: Object.create(null),
   fileContents: new Map(),
 };
 let repoListRequest: Promise<string[]> | null = null;
