@@ -4,6 +4,8 @@ import {
   fetchGitHubFileContent,
   fetchGitHubFileContentOrNull,
   fetchGitHubRepos,
+  fetchGitHubRepoTree,
+  getCachedRepoTrees,
 } from "../lib/github-client";
 
 test("overlapping repo list reads share cold loads and expired-cache retries", async (t) => {
@@ -79,4 +81,20 @@ test("shared file failures preserve caller error handling and allow retries", as
   assert.equal(await readOrNull(), "recovered");
   assert.equal(await read(), "recovered");
   assert.equal(fetch.mock.callCount(), 3);
+});
+
+test("finder caches repository names that overlap with object properties", async (t) => {
+  const repos = ["constructor", "toString", "__proto__"];
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
+    const repo = new URL(url, "https://example.org").searchParams.get("repo");
+    return Response.json({ tree: [{ path: repo + ".md", type: "blob" }] });
+  });
+
+  for (const repo of repos) {
+    const expected = [{ path: repo + ".md", type: "blob" }];
+    assert.deepEqual(await fetchGitHubRepoTree(repo), expected);
+    assert.deepEqual(await fetchGitHubRepoTree(repo), expected);
+    assert.ok(Object.keys(getCachedRepoTrees()).includes(repo));
+  }
+  assert.equal(fetch.mock.callCount(), repos.length);
 });
