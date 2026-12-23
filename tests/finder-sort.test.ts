@@ -113,3 +113,21 @@ test("reuses date order with fresh rows and detects edits to sort keys", () => {
   fresh[1].modifiedAt++;
   assert.equal(sortFinderEntries(fresh, sort)[0], fresh[1]);
 });
+
+test("repeated name and kind sorts return current rows and track changes", () => {
+  const rows = [
+    { name: "z", displayName: "b", kind: "text", modifiedAt: 0 },
+    { name: "y", displayName: "a", kind: "text", modifiedAt: 1 },
+  ];
+  for (const key of ["name", "kind"] as const) {
+    const sort = { key, direction: "ascending" } as const;
+    assert.deepEqual(sortFinderEntries(rows, sort), [rows[1], rows[0]]);
+    const fresh = rows.map(row => ({ ...row, modifiedAt: 2 }));
+    assert.equal(sortFinderEntries(fresh, sort)[0], fresh[1]);
+    if (key === "kind") fresh[0].kind = "folder";
+    else fresh[0].displayName = "0";
+    assert.deepEqual(sortFinderEntries(fresh, sort), fresh);
+    assert.deepEqual(sortFinderEntries([...fresh].reverse(), sort), fresh);
+    assert.deepEqual(sortFinderEntries(fresh, { key, direction: "descending" }), [fresh[1], fresh[0]]);
+  }
+});
