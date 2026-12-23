@@ -54,61 +54,53 @@ export function getNextFinderSort(
   };
 }
 
-// finder rebuilds row objects on render. reuse the date order while the
-// timestamp and displayed name at every input position still match.
-interface DateOrder {
-  direction: FinderSortDirection;
-  dates: number[];
+// finder rebuilds rows on render. retain only sort keys and positions so a
+// cache hit always returns the current row objects.
+interface SortOrder extends FinderSort {
   names: string[];
+  dates?: number[];
+  kinds?: string[];
   indices: number[];
 }
 
-let lastDateOrder: DateOrder | undefined;
-
-function sortByDate<T extends FinderSortableEntry>(
-  entries: readonly T[],
-  direction: FinderSortDirection,
-): T[] {
-  const previous = lastDateOrder;
-  if (
-    !previous ||
-    previous.direction !== direction ||
-    previous.indices.length !== entries.length ||
-    !entries.every((entry, index) =>
-      entry.modifiedAt === previous.dates[index] &&
-      (entry.displayName ?? entry.name) === previous.names[index]
-    )
-  ) {
-    const dates = entries.map(entry => entry.modifiedAt);
-    const names = entries.map(entry => entry.displayName ?? entry.name);
-    const sign = direction === "ascending" ? 1 : -1;
-    const indices = entries.map((_, index) => index).sort((left, right) => {
-      const difference = dates[left] - dates[right];
-      return difference !== 0 ? sign * difference : textCollator.compare(names[left], names[right]);
-    });
-    lastDateOrder = { direction, dates, names, indices };
-    return indices.map(index => entries[index]);
-  }
-  return previous.indices.map(index => entries[index]);
-}
+let lastOrder: SortOrder | undefined;
 
 export function sortFinderEntries<T extends FinderSortableEntry>(
   entries: readonly T[],
   sort: FinderSort
 ): T[] {
-  if (sort.key === "date") return sortByDate(entries, sort.direction);
-
-  const direction = sort.direction === "ascending" ? 1 : -1;
-  const compareNames = (left: T, right: T) =>
-    textCollator.compare(left.displayName ?? left.name, right.displayName ?? right.name);
-
-  const sorted = [...entries];
-  if (sort.key === "name") {
-    return sorted.sort((left, right) => direction * compareNames(left, right));
+  const { key, direction } = sort;
+  const previous = lastOrder;
+  if (
+    previous?.key === key &&
+    previous.direction === direction &&
+    previous.indices.length === entries.length &&
+    entries.every((entry, index) =>
+      (entry.displayName ?? entry.name) === previous.names[index] &&
+      (!previous.dates || entry.modifiedAt === previous.dates[index]) &&
+      (!previous.kinds || entry.kind === previous.kinds[index])
+    )
+  ) {
+    return previous.indices.map(index => entries[index]);
   }
 
-  return sorted.sort((left, right) => {
-    const comparison = textCollator.compare(left.kind, right.kind);
-    return comparison !== 0 ? direction * comparison : compareNames(left, right);
+  const names = entries.map(entry => entry.displayName ?? entry.name);
+  const dates = key === "date" ? entries.map(entry => entry.modifiedAt) : undefined;
+  const kinds = key === "kind" ? entries.map(entry => entry.kind) : undefined;
+  const sign = direction === "ascending" ? 1 : -1;
+  const indices = entries.map((_, index) => index).sort((left, right) => {
+    if (dates) {
+      const difference = dates[left] - dates[right];
+      if (difference !== 0) return sign * difference;
+    }
+    if (kinds) {
+      const difference = textCollator.compare(kinds[left], kinds[right]);
+      if (difference !== 0) return sign * difference;
+    }
+    const byName = textCollator.compare(names[left], names[right]);
+    return key === "name" ? sign * byName : byName;
   });
+
+  lastOrder = { key, direction, names, dates, kinds, indices };
+  return indices.map(index => entries[index]);
 }
