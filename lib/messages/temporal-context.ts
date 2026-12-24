@@ -1,5 +1,12 @@
 import { Message } from "../../types/messages";
 
+const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" });
+const timeFormatter = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+
 /**
  * Format a timestamp as a relative time string
  */
@@ -34,9 +41,11 @@ export function formatRelativeTime(timestamp: string): string {
     return `${diffDays} days ago`;
   }
 
-  const month = messageTime.toLocaleString("en-US", { month: "short" });
+  if (Number.isNaN(messageTime.getTime())) return "Invalid Date NaN, Invalid Date";
+
+  const month = monthFormatter.format(messageTime);
   const day = messageTime.getDate();
-  const time = messageTime.toLocaleString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+  const time = timeFormatter.format(messageTime);
   return `${month} ${day}, ${time}`;
 }
 
