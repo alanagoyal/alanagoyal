@@ -46,6 +46,18 @@ export function getConversationSearchName(conversation: Conversation): string {
   );
 }
 
+const searchTextCache = new WeakMap<Message, { content: string; normalized: string }>();
+
+function getMessageSearchText(message: Message): string {
+  const { content } = message;
+  const cached = searchTextCache.get(message);
+  if (cached?.content === content) return cached.normalized;
+
+  const normalized = content.toLocaleLowerCase();
+  searchTextCache.set(message, { content, normalized });
+  return normalized;
+}
+
 export function getMessageSearchResults(
   conversations: Conversation[],
   query: string,
@@ -60,7 +72,7 @@ export function getMessageSearchResults(
       const message = conversation.messages[index];
       if (
         message.sender !== "system" &&
-        message.content.toLocaleLowerCase().includes(normalizedQuery)
+        getMessageSearchText(message).includes(normalizedQuery)
       ) {
         results.push({ conversation, message });
         if (results.length === limit) return results;

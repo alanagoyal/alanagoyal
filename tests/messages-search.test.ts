@@ -47,6 +47,16 @@ describe("Messages search", () => {
     );
   });
 
+  it("searches the latest content after a message is edited in place", () => {
+    const message = { ...conversations[0].messages[0], content: "First draft" };
+    const history = [{ ...conversations[0], messages: [message] }];
+    assert.equal(getMessageSearchResults(history, "first")[0]?.message, message);
+
+    message.content = "Final draft";
+    assert.deepEqual(getMessageSearchResults(history, "first"), []);
+    assert.equal(getMessageSearchResults(history, "FINAL")[0]?.message, message);
+  });
+
   it("does not match reaction types", () => {
     const reactedConversation: Conversation = {
       ...conversations[0],
