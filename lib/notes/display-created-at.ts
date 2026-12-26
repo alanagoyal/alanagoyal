@@ -156,7 +156,10 @@ function generatePublicDisplayDate(note: Note, now: Date, dayKey: string): Date 
   }
 }
 
-export function withDisplayCreatedAt(note: Note): Note {
+function resolveDisplayCreatedAt(
+  note: Note,
+  onCacheUpdate: (cache: DisplayCreatedAtCache) => void,
+): Note {
   if (!note.public) {
     return { ...note, display_created_at: note.created_at };
   }
@@ -184,13 +187,23 @@ export function withDisplayCreatedAt(note: Note): Note {
   const displayCreatedAt = clampedDate.toISOString();
 
   cache[cacheKey] = displayCreatedAt;
-  saveDisplayCache(cache);
+  onCacheUpdate(cache);
 
   return { ...note, display_created_at: displayCreatedAt };
 }
 
+export function withDisplayCreatedAt(note: Note): Note {
+  return resolveDisplayCreatedAt(note, saveDisplayCache);
+}
+
 export function withDisplayCreatedAtForNotes(notes: Note[]): Note[] {
-  return notes.map((note) => withDisplayCreatedAt(note));
+  let updatedCache: DisplayCreatedAtCache | undefined;
+  const markUpdated = (cache: DisplayCreatedAtCache) => {
+    updatedCache = cache;
+  };
+  const result = notes.map((note) => resolveDisplayCreatedAt(note, markUpdated));
+  if (updatedCache) saveDisplayCache(updatedCache);
+  return result;
 }
 
 export function getDisplayCreatedAt(note: Note): string {
