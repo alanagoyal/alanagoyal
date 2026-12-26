@@ -1,3 +1,4 @@
+import { wifiFetch } from "@/lib/wifi";
 import type { fetchRepoTree, RecentlyModifiedFile } from "@/lib/github";
 
 const CACHE_TTL_REPOS = 5 * 60 * 1000; // 5 minutes
@@ -31,7 +32,7 @@ interface FetchJsonOptions {
 
 async function fetchGitHubJson<T>(url: string, options: FetchJsonOptions): Promise<T> {
   const { signal, errorMessage, notFoundMessage } = options;
-  const response = await fetch(url, { signal });
+  const response = await wifiFetch(url, { signal });
   if (!response.ok) {
     if (response.status === 404 && notFoundMessage) {
       throw new Error(notFoundMessage);

@@ -1,5 +1,6 @@
 import { CHAT_MAX_MESSAGE_CHARS } from "@/lib/messages/chat-limits";
 import { extractMessageContent } from "@/lib/messages/content";
+import { useSystemSettingsSafe } from "@/lib/system-settings-context";
 import { Recipient } from "@/types/messages";
 import {
   useState,
@@ -119,6 +120,7 @@ export const MessageInput = forwardRef<
   ref
 ) {
   const [tooLong, setTooLong] = useState(false);
+  const { wifiEnabled } = useSystemSettingsSafe();
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [emojiPickerLoaded, setEmojiPickerLoaded] = useState(false);
   const [emojiPickerLoading, setEmojiPickerLoading] = useState(false);
@@ -319,7 +321,7 @@ export const MessageInput = forwardRef<
     if (!handleSend(html)) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     editor.commands.clearContent(false);
-    soundEffects.playSentSound();
+    if (wifiEnabled) soundEffects.playSentSound();
   };
 
   // Expose focus method to parent through ref

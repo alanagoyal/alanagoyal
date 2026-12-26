@@ -1,3 +1,5 @@
+import { SystemSettingsProvider, useSystemSettings } from "../lib/system-settings-context";
+import { wifiFetch } from "../lib/wifi";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createElement, useState } from "react";
@@ -20,6 +22,7 @@ before(() => {
   dom.window.Range.prototype.getBoundingClientRect = () => new dom.window.DOMRect();
   const globals = {
     window: dom.window,
+    localStorage: dom.window.localStorage,
     document: dom.window.document,
     navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement,
@@ -56,27 +59,32 @@ async function mountComposer(isMobileView = false) {
   let replaceMessage!: (message: string) => void;
   let changes = 0;
   let sends = 0;
+  let lastAttempt = "";
+  let setWifi!: (enabled: boolean) => void;
   function Composer() {
+    setWifi = useSystemSettings().setWifiEnabled;
     const [message, setMessage] = useState("");
     replaceMessage = setMessage;
     return createElement(MessageInput, {
       message,
       setMessage: (next) => { changes++; setMessage(next); },
-      handleSend: () => { sends++; setMessage(""); return true; },
+      handleSend: (content) => { lastAttempt = content; sends++; setMessage(""); return true; },
       disabled: false,
       isMobileView,
       isNewChat: true,
       recipients: [{ id: "ada", name: "Ada Lovelace" }],
     });
   }
-  await act(async () => { root.render(createElement(Composer)); });
+  await act(async () => { root.render(createElement(SystemSettingsProvider, null, createElement(Composer))); });
   await flush();
   const element = container.querySelector<HTMLElement & { editor: Editor }>(".tiptap");
   assert.ok(element?.editor);
   return {
     container, element, editor: element.editor,
+    setWifi: async (enabled: boolean) => { await act(async () => { setWifi(enabled); }); },
     changes: () => changes,
     sends: () => sends,
+    lastAttempt: () => lastAttempt,
     replaceMessage: async (message: string) => {
       await act(async () => { replaceMessage(message); });
       await flush();
@@ -193,6 +201,52 @@ test("patched mergeAttributes does not serialize executable inherited attributes
   assert.equal(rendered.getAttribute("class"), "mention-node");
   assert.equal(rendered.hasAttribute("onerror"), false);
   assert.equal(rendered.hasAttribute("src"), false);
+});
+
+test("offline mobile submission stays local and reconnecting does not repeat it", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response());
+  const c = await mountComposer(true);
+  try {
+    await c.replaceMessage("<p>Keep me</p>");
+    const send = c.container.querySelector<HTMLButtonElement>('[aria-label="Send message"]');
+    assert.ok(send);
+    await wifiFetch("/api/chat");
+    const signal = request.mock.calls[0].arguments[1]?.signal;
+    await c.setWifi(false);
+    assert.equal(signal?.aborted, true);
+    assert.equal(send.disabled, false);
+    assert.equal(c.editor.getText(), "Keep me");
+    await act(async () => { send.click(); });
+    await assert.rejects(wifiFetch("/api/chat"), /Wi-Fi is off/);
+    assert.equal(request.mock.callCount(), 1);
+    assert.equal(c.sends(), 1);
+    assert.equal(c.editor.getText(), "");
+    await c.setWifi(true);
+    assert.equal(c.sends(), 1);
+    await wifiFetch("/api/chat");
+    assert.equal(request.mock.calls[1].arguments[1]?.signal?.aborted, false);
+  } finally {
+    await c.dispose();
+    localStorage.clear();
+  }
+});
+
+test("desktop Enter allows a local attempt with Wi-Fi off on initial load", async () => {
+  localStorage.setItem("settings-wifi-enabled", "false");
+  const c = await mountComposer();
+  try {
+    await act(async () => {
+      c.editor.commands.insertContent("Offline draft");
+      c.element.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    assert.equal(c.sends(), 1);
+    assert.equal(c.editor.getText(), "");
+    assert.equal(c.lastAttempt(), "<p>Offline draft</p>");
+    assert.doesNotMatch(c.container.textContent ?? "", /Turn on Wi-Fi/);
+  } finally {
+    await c.dispose();
+    localStorage.clear();
+  }
 });
 
 test("an oversized draft stays editable instead of sending the previous message", async () => {

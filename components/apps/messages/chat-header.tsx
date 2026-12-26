@@ -1,3 +1,4 @@
+import { wifiFetch } from "@/lib/wifi";
 import { Icons } from "./icons";
 import { Conversation } from "@/types/messages";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
@@ -535,7 +536,7 @@ export function ChatHeader({
     if (searchValue.trim()) {
       try {
         setIsValidating(true);
-        const response = await fetch("/api/validate-contact", {
+        const response = await wifiFetch("/api/validate-contact", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

@@ -1,3 +1,4 @@
+import { isWifiEnabled } from "@/lib/wifi";
 import { createClient } from "@/utils/supabase/client";
 
 export interface ImageUploadResult {
@@ -172,6 +173,9 @@ export async function uploadNoteImage(
       }
     }
 
+    if (!isWifiEnabled()) {
+      return { success: false, error: "Turn on Wi-Fi to upload images." };
+    }
     const supabase = createClient();
 
     // Generate unique filename

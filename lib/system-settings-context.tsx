@@ -1,5 +1,6 @@
 "use client";
 
+import { disconnectWifi, isWifiEnabled, WIFI_KEY } from "./wifi";
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { soundEffects } from "@/lib/messages/sound-effects";
 import { OSVersion, getOSVersion, DEFAULT_OS_VERSION_ID } from "@/lib/os-versions";
@@ -53,7 +54,6 @@ interface SystemSettingsContextValue {
 const SystemSettingsContext = createContext<SystemSettingsContextValue | null>(null);
 
 const BRIGHTNESS_KEY = "system-brightness";
-const WIFI_KEY = "settings-wifi-enabled";
 const BLUETOOTH_KEY = "settings-bluetooth-enabled";
 const AIRDROP_KEY = "system-airdrop";
 const FOCUS_KEY = "system-focus";
@@ -92,7 +92,6 @@ function getInitialSettings() {
   }
 
   const storedBrightness = localStorage.getItem(BRIGHTNESS_KEY);
-  const storedWifi = localStorage.getItem(WIFI_KEY);
   const storedBluetooth = localStorage.getItem(BLUETOOTH_KEY);
   const storedAirdrop = localStorage.getItem(AIRDROP_KEY);
   const storedFocus = localStorage.getItem(FOCUS_KEY);
@@ -107,7 +106,7 @@ function getInitialSettings() {
 
   return {
     brightness: storedBrightness ? parseFloat(storedBrightness) : 100,
-    wifiEnabled: storedWifi === null ? true : storedWifi === "true",
+    wifiEnabled: isWifiEnabled(),
     bluetoothEnabled: storedBluetooth === null ? true : storedBluetooth === "true",
     airdropMode: (storedAirdrop === "contacts" || storedAirdrop === "everyone" ? storedAirdrop : "contacts") as AirdropMode,
     focusMode: (storedFocus === "off" || storedFocus === "doNotDisturb" || storedFocus === "sleep" || storedFocus === "reduceInterruptions" ? storedFocus : "off") as FocusMode,
@@ -196,7 +195,19 @@ export function SystemSettingsProvider({ children }: { children: React.ReactNode
     setWifiEnabledState(enabled);
     if (typeof window !== "undefined") {
       localStorage.setItem(WIFI_KEY, String(enabled));
+      if (!enabled) disconnectWifi();
     }
+  }, []);
+
+  useEffect(() => {
+    const syncWifi = (event: StorageEvent) => {
+      if (event.key !== WIFI_KEY && event.key !== null) return;
+      const enabled = event.newValue !== "false";
+      setWifiEnabledState(enabled);
+      if (!enabled) disconnectWifi();
+    };
+    window.addEventListener("storage", syncWifi);
+    return () => window.removeEventListener("storage", syncWifi);
   }, []);
 
   const setBluetoothEnabled = useCallback((enabled: boolean) => {

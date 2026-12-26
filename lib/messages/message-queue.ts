@@ -1,4 +1,5 @@
 import { deliveryContext } from "./delivery";
+import { wifiFetch } from "@/lib/wifi";
 import { Conversation, Message, ReactionType } from "@/types/messages";
 import { soundEffects } from "./sound-effects";
 
@@ -9,6 +10,7 @@ type ConversationState = {
   debounceTimeout: NodeJS.Timeout | null;
   aiMessageTimeout: NodeJS.Timeout | null;
   pendingConversation: Conversation | null;
+  sendingIds: Set<string>;
   lastActivity: number;
 };
 
@@ -56,16 +58,12 @@ export class MessageQueue {
   };
   private callbacks: MessageQueueCallbacks;
   private activeConversation: string | null = null;
-  private cleanupInterval: NodeJS.Timeout;
+  private cleanupInterval?: NodeJS.Timeout;
   private static CLEANUP_INTERVAL = 1000 * 60 * 30;
   private static CONVERSATION_TTL = 1000 * 60 * 60 * 24;
 
   constructor(callbacks: MessageQueueCallbacks) {
     this.callbacks = callbacks;
-    this.cleanupInterval = setInterval(
-      () => this.cleanupOldConversations(),
-      MessageQueue.CLEANUP_INTERVAL
-    );
   }
 
   private cleanupOldConversations() {
@@ -107,6 +105,7 @@ export class MessageQueue {
         debounceTimeout: null,
         aiMessageTimeout: null,
         pendingConversation: null,
+        sendingIds: new Set(),
         lastActivity: Date.now(),
       };
       this.state.conversations.set(conversationId, state);
@@ -147,7 +146,29 @@ export class MessageQueue {
     state.status = "idle";
   }
 
+  // Rapid sends share one request. Superseding it carries the whole batch forward.
+  private settleDelivery(id: string, state: ConversationState, failed: boolean) {
+    for (const messageId of state.sendingIds) {
+      this.callbacks.onMessageUpdated?.(id, messageId, { sending: false, failed });
+    }
+    state.sendingIds.clear();
+  }
+
+  public cancelAll() {
+    for (const [id, state] of this.state.conversations) {
+      this.cancelProcessing(id);
+      this.settleDelivery(id, state, true);
+      if (state.debounceTimeout) clearTimeout(state.debounceTimeout);
+      state.debounceTimeout = null;
+      state.pendingConversation = null;
+    }
+  }
+
   public enqueueUserMessage(conversation: Conversation) {
+    this.cleanupInterval ??= setInterval(
+      () => this.cleanupOldConversations(),
+      MessageQueue.CLEANUP_INTERVAL
+    );
     const state = this.getOrCreateState(conversation.id);
 
     this.cancelProcessing(conversation.id);
@@ -156,6 +177,8 @@ export class MessageQueue {
       clearTimeout(state.debounceTimeout);
     }
 
+    const latest = conversation.messages.at(-1);
+    if (latest?.sender === "me") state.sendingIds.add(latest.id);
     state.pendingConversation = conversation;
 
     state.debounceTimeout = setTimeout(() => {
@@ -234,23 +257,25 @@ export class MessageQueue {
     state.status = "processing";
     state.currentAbortController = new AbortController();
     const currentVersion = state.version;
+    const { signal } = state.currentAbortController;
 
     try {
       const isGroupChat = conversation.recipients.length > 1;
 
-      const response = await this.fetchWithRetry(
-        deliveryContext(conversation),
+      // Apply the limits again on each autonomous group turn.
+      const context = deliveryContext(conversation);
+      for (const id of state.sendingIds) {
+        if (!context.messages.some(message => message.id === id)) {
+          throw new Error("Pending messages exceed the chat limit");
+        }
+      }
+      const data = await this.fetchWithRetry(
+        context,
         !isGroupChat,
-        state.currentAbortController.signal
+        signal
       );
 
-      if (currentVersion !== state.version) {
-        this.callbacks.onTypingStatusChange(null, null);
-        state.status = "idle";
-        return;
-      }
-
-      const data = await response.json();
+      if (signal.aborted || currentVersion !== state.version) return;
       const actions: Array<{ action: string; participant?: string; message?: string; messages?: string[]; reaction?: string }> =
         data.actions || [{ action: data.action, ...data }]; // Backwards compat
 
@@ -258,6 +283,15 @@ export class MessageQueue {
       const reactionActions = actions.filter(a => a.action === "react");
       const messageAction = actions.find(a => a.action === "respond" || a.action === "wrap_up");
       const waitAction = actions.find(a => a.action === "wait");
+
+      if (!messageAction && !waitAction && !reactionActions.length) {
+        throw new Error("Invalid chat response");
+      }
+      if (messageAction && (!messageAction.participant ||
+        !(messageAction.messages?.some(m => m.trim()) || messageAction.message?.trim()))) {
+        throw new Error("Incomplete chat response");
+      }
+      this.settleDelivery(conversationId, state, false);
 
       // Handle reactions first
       let accumulatedReactions: Message["reactions"] | undefined;
@@ -290,7 +324,7 @@ export class MessageQueue {
 
           // Brief pause between reactions if multiple
           if (reactionActions.length > 1) {
-            await this.delay(REACTION_DISPLAY_MS);
+            await this.delay(REACTION_DISPLAY_MS, signal);
           }
         }
       }
@@ -324,13 +358,13 @@ export class MessageQueue {
           }
 
           // Brief pause to show reaction before typing indicator
-          await this.delay(REACTION_DISPLAY_MS);
+          await this.delay(REACTION_DISPLAY_MS, signal);
         }
       }
 
       // Pause after standalone reactions before proceeding to typing indicator
       if (reactionActions.length > 0 && messageAction && !messageAction.reaction) {
-        await this.delay(REACTION_DISPLAY_MS);
+        await this.delay(REACTION_DISPLAY_MS, signal);
       }
 
       // If only reactions (no message action), stop — reactions are passive acknowledgments,
@@ -379,7 +413,7 @@ export class MessageQueue {
         const typingDelay = i === 0
           ? TYPING_DELAY_MIN_MS + Math.random() * (TYPING_DELAY_MAX_MS - TYPING_DELAY_MIN_MS)
           : Math.min(1200 + chunks[i].length * 25, 3000) + Math.random() * 500;
-        await this.delay(typingDelay);
+        await this.delay(typingDelay, signal);
 
         if (currentVersion !== state.version) {
           this.callbacks.onTypingStatusChange(null, null);
@@ -400,7 +434,7 @@ export class MessageQueue {
 
         // Pause between messages so the delivered message can breathe
         if (i < chunks.length - 1) {
-          await this.delay(SAME_SENDER_DELAY_MS);
+          await this.delay(SAME_SENDER_DELAY_MS, signal);
 
           if (currentVersion !== state.version) {
             state.status = "idle";
@@ -412,7 +446,7 @@ export class MessageQueue {
       // Handle next steps based on action
       if (messageAction.action === "wrap_up") {
         // Show "notifications silenced" after wrap_up
-        await this.delay(AI_MESSAGE_DELAY_MS);
+        await this.delay(AI_MESSAGE_DELAY_MS, signal);
 
         if (currentVersion === state.version) {
           const silencedMessage: Message = {
@@ -433,13 +467,17 @@ export class MessageQueue {
       }
       // For 1-on-1 with "respond", just wait for next user message
     } catch (error) {
+      if (state.version !== currentVersion) return;
+      this.settleDelivery(conversationId, state, true);
       if (error instanceof Error && error.name !== "AbortError") {
         console.error("Error processing message:", error);
         this.callbacks.onError(error);
       }
     } finally {
-      state.status = "idle";
-      state.currentAbortController = null;
+      if (state.version === currentVersion) {
+        state.status = "idle";
+        state.currentAbortController = null;
+      }
     }
   }
 
@@ -448,10 +486,10 @@ export class MessageQueue {
     isOneOnOne: boolean,
     signal: AbortSignal,
     retries = 1
-  ): Promise<Response> {
+  ) {
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
-        const response = await fetch("/api/chat", {
+        const response = await wifiFetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -476,12 +514,18 @@ export class MessageQueue {
           throw err;
         }
 
-        return response;
+        const data = await response.json();
+        // The API uses HTTP 200 with a wait action even for upstream outages.
+        if (data.degraded) {
+          const status = data.reason === "upstream_unavailable" ? 503 : 400;
+          throw Object.assign(new Error(`Chat unavailable: ${data.reason}`), { status });
+        }
+        return data;
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") throw error;
         // Don't retry quota/rate-limit errors
         const status = (error as unknown as Record<string, number>)?.status;
-        if (status === 429) throw error;
+        if (status && status >= 400 && status < 500) throw error;
         if (attempt < retries) {
           await this.delay(1000, signal);
           continue;
@@ -539,6 +583,7 @@ export class MessageQueue {
   public dispose() {
     if (this.cleanupInterval) {
       clearInterval(this.cleanupInterval);
+      this.cleanupInterval = undefined;
     }
     for (const [conversationId] of this.state.conversations) {
       this.cleanupConversation(conversationId);

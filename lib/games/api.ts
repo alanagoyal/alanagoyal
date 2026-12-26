@@ -1,3 +1,4 @@
+import { wifiFetch } from "@/lib/wifi";
 import { loadVisitorIdentity, type GameMatch, type VisitorIdentity } from "@/lib/games/matches";
 
 interface GamesResponse { match?: GameMatch | null; waiting?: boolean; waitingName?: string | null; error?: string }
@@ -8,7 +9,7 @@ export interface WaitingPlayer {
 }
 
 async function request(action: string, identity: VisitorIdentity, body: Record<string, unknown> = {}) {
-  const response = await fetch("/api/games/chess", {
+  const response = await wifiFetch("/api/games/chess", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, visitorId: identity.id, visitorSecret: identity.secret, ...body }),
@@ -33,7 +34,7 @@ export async function getWaitingPlayer(): Promise<WaitingPlayer> {
   const visitorId = typeof window === "undefined" ? "" : loadVisitorIdentity().id;
   const params = new URLSearchParams({ badge: "1" });
   if (visitorId) params.set("visitorId", visitorId);
-  const response = await fetch(`/api/games/chess?${params}`, { cache: "no-store" });
+  const response = await wifiFetch(`/api/games/chess?${params}`, { cache: "no-store" });
   if (!response.ok) return { waiting: false, name: null };
   const payload = (await response.json()) as GamesResponse;
   return {

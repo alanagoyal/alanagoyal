@@ -1,5 +1,6 @@
 "use client";
 
+import { useSystemSettingsSafe } from "@/lib/system-settings-context";
 import { Chess, type Square } from "chess.js";
 import { ChevronLeft, LoaderCircle, RotateCcw, SlidersHorizontal, Wifi, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -202,6 +203,7 @@ export function GamesApp({ waitingPlayer = { waiting: false, name: null }, onWai
   const [thinking, setThinking] = useState(false);
   const [match, setMatch] = useState<GameMatch | null>(null);
   const [identity, setIdentity] = useState<VisitorIdentity | null>(null);
+  const { wifiEnabled } = useSystemSettingsSafe();
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const waitingPlayerName = waitingPlayer.waiting ? waitingPlayer.name : null;
   const [waitingElapsed, setWaitingElapsed] = useState(0);
@@ -277,7 +279,7 @@ export function GamesApp({ waitingPlayer = { waiting: false, name: null }, onWai
   }, [identity, matchId]);
 
   useEffect(() => {
-    if (!identity || !matchId || match?.status === "completed" || match?.status === "expired") return;
+    if (!wifiEnabled || !identity || !matchId || match?.status === "completed" || match?.status === "expired") return;
     const sendHeartbeat = async () => {
       if (document.hidden) return;
       const response = await gamesApi.heartbeat(identity, matchId);
@@ -296,7 +298,7 @@ export function GamesApp({ waitingPlayer = { waiting: false, name: null }, onWai
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => { window.clearInterval(heartbeat); window.clearInterval(poll); document.removeEventListener("visibilitychange", onVisible); };
-  }, [identity, match?.status, matchId, syncMatch]);
+  }, [identity, match?.status, matchId, syncMatch, wifiEnabled]);
 
   const startComputer = (level: ChessDifficulty) => {
     cancelComputerMove();
@@ -487,7 +489,7 @@ export function GamesApp({ waitingPlayer = { waiting: false, name: null }, onWai
   const onlineColor = match && identity ? (match.white_visitor_id === identity.id ? "w" : "b") : "w";
   const canMove = kind === "computer"
     ? !thinking && game.turn() === "w" && !game.isGameOver()
-    : match?.status === "active" && game.turn() === onlineColor && !game.isGameOver();
+    : wifiEnabled && match?.status === "active" && game.turn() === onlineColor && !game.isGameOver();
   const ownName = kind === "online"
     ? ((onlineColor === "w" ? match?.white_name : match?.black_name) ?? playerName) || "You"
     : "You";
@@ -534,7 +536,7 @@ export function GamesApp({ waitingPlayer = { waiting: false, name: null }, onWai
       New Game
     </button>
   ) : kind === "online" && (screen === "waiting" || screen === "chess") && !waitingTimedOut ? (
-    onlineError ? (
+    onlineError || !wifiEnabled ? (
       <span className="flex h-8 w-8 items-center justify-center text-red-500" title="Disconnected" aria-label="Disconnected">
         <WifiOff size={16} />
       </span>
@@ -694,19 +696,20 @@ export function GamesApp({ waitingPlayer = { waiting: false, name: null }, onWai
                     setOnlineError(null);
                   }}
                   className="w-full p-5 text-left"
-                  aria-expanded={visitorOptionsOpen}
+                  disabled={!wifiEnabled}
+                  aria-expanded={wifiEnabled && visitorOptionsOpen}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h2 className="font-semibold">{waitingPlayerName ? `Join ${waitingPlayerName}` : "Play a Visitor"}</h2>
                       <p className="mt-1 text-sm leading-snug text-muted-foreground">
-                        {waitingPlayerName ? `${waitingPlayerName} is ready to play.` : "Meet someone else on the site."}
+                        {!wifiEnabled ? "Turn on Wi-Fi to play online." : waitingPlayerName ? `${waitingPlayerName} is ready to play.` : "Meet someone else on the site."}
                       </p>
                     </div>
                     {waitingPlayerName && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">1</span>}
                   </div>
                 </button>
-                {visitorOptionsOpen && (
+                {wifiEnabled && visitorOptionsOpen && (
                   <form
                     className="absolute left-[-1px] right-[-1px] top-full z-10 rounded-b-2xl border-x border-b border-muted-foreground/20 bg-background p-3 shadow-sm"
                     onSubmit={(event) => {
