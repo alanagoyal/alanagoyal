@@ -45,24 +45,27 @@ export async function fetchUserRepos(): Promise<GitHubRepo[]> {
   const cached = getCached<GitHubRepo[]>(cacheKey, CACHE_TTL_REPOS);
   if (cached) return cached;
 
-  const response = await fetch(
-    `https://api.github.com/users/${GITHUB_USERNAME}/repos?sort=updated&per_page=100`,
-    {
-      headers: {
-        Accept: "application/vnd.github.v3+json",
-      },
-      next: { revalidate: 3600 }, // Next.js cache for 1 hour
-    }
-  );
+  const repos: GitHubRepo[] = [];
+  let nextPage: string | undefined =
+    `https://api.github.com/users/${GITHUB_USERNAME}/repos?sort=updated&per_page=100`;
 
-  if (!response.ok) {
-    if (response.status === 403) {
-      throw new Error("GitHub API rate limit exceeded");
+  while (nextPage) {
+    const response: Response = await fetch(nextPage, {
+      headers: { Accept: "application/vnd.github.v3+json" },
+      next: { revalidate: 3600 },
+    });
+
+    if (!response.ok) {
+      if (response.status === 403) {
+        throw new Error("GitHub API rate limit exceeded");
+      }
+      throw new Error(`GitHub API error: ${response.status}`);
     }
-    throw new Error(`GitHub API error: ${response.status}`);
+
+    repos.push(...await response.json());
+    nextPage = response.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
   }
 
-  const repos = await response.json();
   setCache(cacheKey, repos);
   return repos;
 }
