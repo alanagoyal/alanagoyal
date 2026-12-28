@@ -509,27 +509,21 @@ export const MessageBubble = memo(function MessageBubble({
             </div>
           </div>
         )}
-        {message.failed && (
-          <button
-            type="button"
-            aria-label={onRetry ? "Retry sending message" : "Not delivered. Reconnect to retry."}
-            disabled={!onRetry}
-            onClick={() => onRetry?.(message.id)}
-            className="flex w-8 shrink-0 items-center justify-center self-center rounded-full bg-background py-2 enabled:cursor-pointer enabled:active:scale-90"
-          >
-            <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center rounded-full bg-[#FF3B30] text-xs font-bold text-white">
-              !
-            </span>
-          </button>
-        )}
         {/* Right spacer for gray messages */}
         {!isSystemMessage && !isMe && <div className="flex-1 bg-background" />}
       </div>
 
-      {/* Show "Delivered" for last message from current user */}
       {message.failed ? (
-        <div role="status" className="bg-background pt-1 pr-8 text-right text-[10px] font-semibold text-[#D70015] dark:text-[#FF6961]">
-          Not Delivered
+        <div role="status" className="bg-background text-right text-[10px] font-semibold text-[#D70015] dark:text-[#FF6961]">
+          <button
+            type="button"
+            aria-label={onRetry ? "Not Delivered. Retry sending message" : "Not Delivered. Reconnect to retry."}
+            disabled={!onRetry}
+            onClick={() => onRetry?.(message.id)}
+            className="px-1 pt-1 enabled:cursor-pointer enabled:can-hover:hover:underline"
+          >
+            Not Delivered
+          </button>
         </div>
       ) : isMe && isLastUserMessage && !isTyping && (
         <div className="text-[10px] text-gray-500 pt-1 pr-1 bg-background text-right">
