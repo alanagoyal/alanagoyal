@@ -40,11 +40,20 @@ function setCache<T>(key: string, data: T): void {
   cache.set(key, { data, timestamp: Date.now() });
 }
 
+let pendingUserRepos: Promise<GitHubRepo[]> | undefined;
+
 export async function fetchUserRepos(): Promise<GitHubRepo[]> {
   const cacheKey = `repos:${GITHUB_USERNAME}`;
   const cached = getCached<GitHubRepo[]>(cacheKey, CACHE_TTL_REPOS);
   if (cached) return cached;
 
+  pendingUserRepos ??= loadUserRepos(cacheKey).finally(() => {
+    pendingUserRepos = undefined;
+  });
+  return pendingUserRepos;
+}
+
+async function loadUserRepos(cacheKey: string): Promise<GitHubRepo[]> {
   const repos: GitHubRepo[] = [];
   let nextPage: string | undefined =
     `https://api.github.com/users/${GITHUB_USERNAME}/repos?sort=updated&per_page=100`;
