@@ -62,7 +62,7 @@ async function mountComposer(isMobileView = false) {
     return createElement(MessageInput, {
       message,
       setMessage: (next) => { changes++; setMessage(next); },
-      handleSend: () => { sends++; setMessage(""); return false; },
+      handleSend: () => { sends++; setMessage(""); return true; },
       disabled: false,
       isMobileView,
       isNewChat: true,
@@ -193,4 +193,22 @@ test("patched mergeAttributes does not serialize executable inherited attributes
   assert.equal(rendered.getAttribute("class"), "mention-node");
   assert.equal(rendered.hasAttribute("onerror"), false);
   assert.equal(rendered.hasAttribute("src"), false);
+});
+
+test("an oversized draft stays editable instead of sending the previous message", async () => {
+  const c = await mountComposer(true);
+  try {
+    await c.replaceMessage("<p>" + "x".repeat(1201) + "</p>");
+    const send = c.container.querySelector<HTMLButtonElement>('[aria-label="Send message"]');
+    assert.ok(send);
+    await act(async () => { send.click(); });
+    assert.equal(c.sends(), 0);
+    assert.equal(c.editor.getText().length, 1201);
+    assert.match(c.container.textContent ?? "", /1200 characters/);
+    await act(async () => { c.editor.commands.deleteRange({ from: 1, to: 2 }); });
+    await flush();
+    assert.equal(c.container.querySelector('[role="alert"]'), null);
+    await act(async () => { send.click(); });
+    assert.equal(c.sends(), 1);
+  } finally { await c.dispose(); }
 });

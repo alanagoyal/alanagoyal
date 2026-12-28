@@ -1,3 +1,4 @@
+import { deliveryContext } from "./delivery";
 import { Conversation, Message, ReactionType } from "@/types/messages";
 import { soundEffects } from "./sound-effects";
 
@@ -238,7 +239,7 @@ export class MessageQueue {
       const isGroupChat = conversation.recipients.length > 1;
 
       const response = await this.fetchWithRetry(
-        conversation,
+        deliveryContext(conversation),
         !isGroupChat,
         state.currentAbortController.signal
       );

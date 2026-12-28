@@ -1,3 +1,5 @@
+import { CHAT_MAX_MESSAGE_CHARS } from "@/lib/messages/chat-limits";
+import { extractMessageContent } from "@/lib/messages/content";
 import { Recipient } from "@/types/messages";
 import {
   useState,
@@ -19,7 +21,7 @@ import { soundEffects } from "@/lib/messages/sound-effects";
 interface MessageInputProps {
   message: string;
   setMessage: (value: string) => void;
-  handleSend: () => boolean;
+  handleSend: (content: string) => boolean;
   disabled?: boolean;
   recipients: Recipient[];
   isMobileView?: boolean;
@@ -116,6 +118,7 @@ export const MessageInput = forwardRef<
   },
   ref
 ) {
+  const [tooLong, setTooLong] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [emojiPickerLoaded, setEmojiPickerLoaded] = useState(false);
   const [emojiPickerLoading, setEmojiPickerLoading] = useState(false);
@@ -254,6 +257,7 @@ export const MessageInput = forwardRef<
     content: message,
     autofocus: !isMobileView && !isNewChat ? "end" : false,
     onUpdate: ({ editor }) => {
+      setTooLong(false);
       // Debounce setMessage to avoid re-renders on every keystroke
       if (debounceRef.current) {
         clearTimeout(debounceRef.current);
@@ -305,9 +309,17 @@ export const MessageInput = forwardRef<
   });
 
   const handleSubmit = () => {
-    if (handleSend()) {
-      soundEffects.playSentSound();
+    // Enter can precede the debounced draft update by one frame.
+    if (disabled || !editor) return;
+    const html = editor.getHTML();
+    if (extractMessageContent(html).length > CHAT_MAX_MESSAGE_CHARS) {
+      setTooLong(true);
+      return;
     }
+    if (!handleSend(html)) return;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    editor.commands.clearContent(false);
+    soundEffects.playSentSound();
   };
 
   // Expose focus method to parent through ref
@@ -434,6 +446,11 @@ export const MessageInput = forwardRef<
       className="w-full bg-background/50 backdrop-blur-md"
       style={{ height: "var(--dynamic-height, 64px)" }}
     >
+      {tooLong && (
+        <div role="alert" className="absolute bottom-full w-full bg-background py-1 text-center text-xs text-muted-foreground">
+          Shorten your message to {CHAT_MAX_MESSAGE_CHARS} characters or fewer.
+        </div>
+      )}
       <div className="flex gap-2 p-4 h-full">
         <div className="relative w-full">
           <EditorContent editor={editor} className="w-full" />
@@ -442,8 +459,8 @@ export const MessageInput = forwardRef<
             <button
               type="submit"
               onClick={handleSubmit}
-              disabled={disabled || !message.trim()}
-              className="absolute right-1 bottom-1 bg-[#0A7CFF] rounded-full p-1 text-white font-bold transition-colors"
+              disabled={disabled}
+              className="absolute right-1 bottom-1 bg-[#0A7CFF] rounded-full p-1 text-white disabled:opacity-40 font-bold transition-colors"
               aria-label="Send message"
             >
               <Icons.arrowUp className="h-4 w-4" strokeWidth={3} />

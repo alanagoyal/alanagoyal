@@ -1,0 +1,3 @@
+export const CHAT_MAX_MESSAGES = 60;
+export const CHAT_MAX_MESSAGE_CHARS = 1200;
+export const CHAT_MAX_TOTAL_MESSAGE_CHARS = 12000;

@@ -1,3 +1,4 @@
+import { CHAT_MAX_MESSAGES, CHAT_MAX_MESSAGE_CHARS, CHAT_MAX_TOTAL_MESSAGE_CHARS } from "@/lib/messages/chat-limits";
 import { OpenAI } from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { ChatCompletionMessageToolCall } from "openai/resources/chat/completions";
@@ -35,9 +36,6 @@ const CHAT_REQUEST_TIMEOUT_MS = 9000;
 const CHAT_MAX_BODY_BYTES = 128 * 1024;
 const CHAT_MAX_RECIPIENTS = 4;
 const CHAT_MAX_RECIPIENT_NAME_CHARS = 80;
-const CHAT_MAX_MESSAGES = 60;
-const CHAT_MAX_MESSAGE_CHARS = 1200;
-const CHAT_MAX_TOTAL_MESSAGE_CHARS = 12000;
 const CHAT_RATE_LIMIT_SESSION = { scope: "chat_session", limit: 30, windowMs: 60_000 } as const;
 const CHAT_RATE_LIMIT_IP = { scope: "chat_ip", limit: 120, windowMs: 60_000 } as const;
 
