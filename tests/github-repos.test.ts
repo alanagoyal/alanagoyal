@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fetchUserRepos, getRepoNames } from "../lib/github";
 
-test("repository browsing follows pagination and caches only complete lists", async (t) => {
+test("concurrent repository requests share pagination, retry failures and cache complete lists", async (t) => {
   const first = "https://api.github.com/users/alanagoyal/repos?sort=updated&per_page=100";
   const second = first + "&page=2";
   const third = first + "&page=3";
@@ -24,9 +24,11 @@ test("repository browsing follows pagination and caches only complete lists", as
     });
   });
 
-  await assert.rejects(fetchUserRepos(), /503/);
+  const burst = () => Array.from({ length: 12 }, () => fetchUserRepos());
+  await Promise.all(burst().map(request => assert.rejects(request, /503/)));
   failSecondPage = false;
-  assert.deepEqual(getRepoNames(await fetchUserRepos()), names);
+  const results = await Promise.all(burst());
+  for (const repos of results) assert.deepEqual(getRepoNames(repos), names);
   assert.deepEqual(getRepoNames(await fetchUserRepos()), names);
   assert.deepEqual(requests, [first, second, first, second, third]);
 });
