@@ -119,11 +119,11 @@ export function ChatArea({
     }
   };
 
-  const handleSend = (): boolean => {
-    if (!extractMessageContent(messageDraft).trim()) return false;
+  const handleSend = (content: string): boolean => {
+    if (!extractMessageContent(content).trim()) return false;
 
     if (activeConversation) {
-      onSendMessage(messageDraft, activeConversation.id);
+      onSendMessage(content, activeConversation.id);
       return true;
     } else if (isNewChat && recipientInput.trim()) {
       const recipientList = recipientInput
@@ -131,7 +131,7 @@ export function ChatArea({
         .map((r) => r.trim())
         .filter((r) => r.length > 0);
       if (recipientList.length > 0) {
-        onSendMessage(messageDraft);
+        onSendMessage(content);
         return true;
       }
     }
