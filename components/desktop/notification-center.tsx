@@ -1,5 +1,7 @@
 "use client";
 
+import { useSystemSettingsSafe } from "@/lib/system-settings-context";
+import { wifiFetch } from "@/lib/wifi";
 import {
   useEffect,
   useMemo,
@@ -571,15 +573,20 @@ export function NotificationCenter({
 
   const { photos, loading: photosLoading } = usePhotos({ enabled: isOpen });
 
+  const { wifiEnabled } = useSystemSettingsSafe();
   const [weather, setWeather] = useState<WeatherNotificationData | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(true);
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
+    if (!wifiEnabled) {
+      setWeatherLoading(false);
+      return;
+    }
     setWeatherLoading(true);
     (async () => {
       try {
-        const res = await fetch(
+        const res = await wifiFetch(
           buildOpenMeteoForecastUrl({
             latitude: 37.78,
             longitude: -122.42,
@@ -608,7 +615,7 @@ export function NotificationCenter({
       }
     })();
     return () => { cancelled = true; };
-  }, [isOpen]);
+  }, [isOpen, wifiEnabled]);
 
   if (!isOpen) return null;
 

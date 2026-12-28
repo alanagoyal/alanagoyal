@@ -1,5 +1,7 @@
 "use client";
 
+import { useSystemSettingsSafe } from "@/lib/system-settings-context";
+import { wifiFetch } from "@/lib/wifi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Cloud,
@@ -261,7 +263,7 @@ async function geocodeCities(query: string): Promise<CityConfig[]> {
     language: "en",
     format: "json",
   });
-  const res = await fetch(`${OPEN_METEO_GEOCODING_URL}?${params.toString()}`);
+  const res = await wifiFetch(`${OPEN_METEO_GEOCODING_URL}?${params.toString()}`);
   if (!res.ok) return [];
   const data = (await res.json()) as OpenMeteoGeocodingResponse;
   const seenCoordinates = new Set<string>();
@@ -411,7 +413,7 @@ async function fetchCityWeather(city: CityConfig): Promise<CityWeather> {
   let res: Response | null = null;
   for (let attempt = 0; attempt <= WEATHER_FETCH_MAX_RETRIES; attempt += 1) {
     try {
-      res = await fetch(requestUrl);
+      res = await wifiFetch(requestUrl);
     } catch {
       if (attempt >= WEATHER_FETCH_MAX_RETRIES) {
         throw new Error(`Weather request failed for ${city.name}: network error`);
@@ -658,6 +660,7 @@ export function WeatherApp({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchResultsRef = useRef<HTMLDivElement>(null);
 
+  const { wifiEnabled } = useSystemSettingsSafe();
   const [customCities, setCustomCities] = useState<CityConfig[]>(() =>
     loadWeatherCustomCities()
   );
@@ -792,7 +795,7 @@ export function WeatherApp({
   }, [allCities]);
 
   useEffect(() => {
-    if (!trimmedSearchQuery) {
+    if (!wifiEnabled || !trimmedSearchQuery) {
       setSearchResults([]);
       setSearchLoading(false);
       return;
@@ -823,15 +826,23 @@ export function WeatherApp({
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [trimmedSearchQuery]);
+  }, [trimmedSearchQuery, wifiEnabled]);
 
   useEffect(() => {
+    if (!wifiEnabled) {
+      latestWeatherRequestIdRef.current++;
+      setFailed(true);
+      setRefreshNotice("No Internet Connection");
+      return;
+    }
+    setFailed(false);
+    setRefreshNotice(null);
     void loadWeather();
     const interval = window.setInterval(() => {
       void loadWeather();
     }, 10 * 60 * 1000);
     return () => window.clearInterval(interval);
-  }, [loadWeather]);
+  }, [loadWeather, wifiEnabled]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -1051,6 +1062,29 @@ export function WeatherApp({
     windowFocus,
   ]);
 
+  const windowNav = (
+    <WindowNavShell
+      isMobile={false}
+      className="bg-transparent px-4 py-2"
+      onMouseDown={inDesktopShell ? windowFocus?.onDragStart : undefined}
+      left={
+        <WindowControls
+          inShell={inDesktopShell}
+          showWhenNotInShell={true}
+          className="p-2"
+          onClose={
+            inDesktopShell ? windowFocus?.closeWindow : () => window.close()
+          }
+          onMinimize={inDesktopShell ? windowFocus?.minimizeWindow : undefined}
+          onToggleMaximize={inDesktopShell ? windowFocus?.toggleMaximize : undefined}
+          isMaximized={windowFocus?.isMaximized ?? false}
+          closeLabel={inDesktopShell ? "Close window" : "Close tab"}
+        />
+      }
+      right={<WindowNavSpacer isMobile={false} />}
+    />
+  );
+
   return (
     <div ref={containerRef} className="h-full flex bg-background" data-app="weather">
       <div className="flex-1 min-h-0 relative overflow-hidden" style={{ background: activeScene.background }}>
@@ -1058,7 +1092,13 @@ export function WeatherApp({
 
         {failed && !hasFetchedAnyDataRef.current && (
           <div className="relative z-[1] h-full flex items-center justify-center px-4 text-sm text-white/90">
-            Unable to load weather right now.
+            <div className="absolute inset-x-0 top-0">{windowNav}</div>
+            {wifiEnabled ? "Unable to load weather right now." : (
+              <div className="text-center">
+                <p className="text-lg font-semibold">No Internet Connection</p>
+                <p className="mt-1">To view weather, check your connection, then try again.</p>
+              </div>
+            )}
           </div>
         )}
 
@@ -1079,26 +1119,7 @@ export function WeatherApp({
                 }}
               />
               <div className="sticky top-0 z-[2]">
-                <WindowNavShell
-                  isMobile={false}
-                  className="bg-transparent px-4 py-2"
-                  onMouseDown={inDesktopShell ? windowFocus?.onDragStart : undefined}
-                  left={
-                    <WindowControls
-                      inShell={inDesktopShell}
-                      showWhenNotInShell={true}
-                      className="p-2"
-                      onClose={
-                        inDesktopShell ? windowFocus?.closeWindow : () => window.close()
-                      }
-                      onMinimize={inDesktopShell ? windowFocus?.minimizeWindow : undefined}
-                      onToggleMaximize={inDesktopShell ? windowFocus?.toggleMaximize : undefined}
-                      isMaximized={windowFocus?.isMaximized ?? false}
-                      closeLabel={inDesktopShell ? "Close window" : "Close tab"}
-                    />
-                  }
-                  right={<WindowNavSpacer isMobile={false} />}
-                />
+                {windowNav}
                 <div
                   className="px-3 pb-2 select-none"
                   onMouseDown={inDesktopShell ? windowFocus?.onDragStart : undefined}
@@ -1161,7 +1182,9 @@ export function WeatherApp({
                       <p className="px-1 py-2 text-sm text-white/76">Searching...</p>
                     )}
                     {!searchLoading && searchResultItems.length === 0 && (
-                      <p className="px-1 py-2 text-sm text-white/76">No matching locations</p>
+                      <p className="px-1 py-2 text-sm text-white/76">
+                        {wifiEnabled ? "No matching locations" : "To search, check your connection, then try again."}
+                      </p>
                     )}
                     <div ref={searchResultsRef} className="space-y-1">
                       {searchResultItems.map(({ city, existingCityId }, index) => {

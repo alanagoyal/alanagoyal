@@ -1,3 +1,4 @@
+import { useSystemSettingsSafe } from "@/lib/system-settings-context";
 import { Conversation, Reaction } from "@/types/messages";
 import { useEffect, useRef, useState } from "react";
 import { ChatHeader } from "./chat-header";
@@ -16,6 +17,7 @@ interface ChatAreaProps {
   isMobileView?: boolean;
   onBack?: () => void;
   onSendMessage: (message: string, conversationId?: string) => void;
+  onRetry?: (messageId: string) => void;
   onReaction?: (messageId: string, reaction: Reaction) => void;
   typingStatus: { conversationId: string; recipient: string } | null;
   conversationId: string | null;
@@ -50,6 +52,7 @@ export function ChatArea({
   isMobileView,
   onBack,
   onSendMessage,
+  onRetry,
   onReaction,
   typingStatus,
   conversationId,
@@ -66,6 +69,7 @@ export function ChatArea({
   justSentMessageId,
   searchTarget,
 }: ChatAreaProps) {
+  const { wifiEnabled } = useSystemSettingsSafe();
   const [showCompactNewChat, setShowCompactNewChat] = useState(false);
 
   useEffect(() => {
@@ -168,14 +172,14 @@ export function ChatArea({
         isMobile={isMobileView}
         withVerticalMargins
         mobileHeaderHeight={isMobileView}
-        bottomMargin="calc(var(--dynamic-height, 64px))"
+        bottomMargin="var(--dynamic-height, 64px)"
       >
         <div
           className={cn(
             "min-h-full flex flex-col",
-            isMobileView ? "pt-24" : "pt-16",
-            "pb-[var(--dynamic-height,64px)]"
+            isMobileView ? "pt-24" : "pt-16"
           )}
+          style={{ paddingBottom: "var(--dynamic-height, 64px)" }}
         >
           <div className="flex-1 flex flex-col relative">
             <div className="relative h-full flex">
@@ -188,9 +192,8 @@ export function ChatArea({
                     ? typingStatus
                     : null
                 }
-                onReaction={(messageId, reaction) => {
-                  onReaction?.(messageId, reaction);
-                }}
+                onRetry={wifiEnabled ? onRetry : undefined}
+                onReaction={wifiEnabled ? onReaction : undefined}
                 conversationId={conversationId}
                 messageInputRef={messageInputRef}
                 isMobileView={isMobileView}

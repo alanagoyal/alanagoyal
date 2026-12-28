@@ -1,12 +1,14 @@
 "use client";
 
+import { useSystemSettingsSafe } from "@/lib/system-settings-context";
+import { wifiFetch } from "@/lib/wifi";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { ChartItem, PlaylistTrack } from "../types";
 import { useAudio } from "@/lib/music/audio-context";
-import { ChevronLeft, ChevronRight, Play, Pause, Loader2 } from "lucide-react";
+import { WifiOff, ChevronLeft, ChevronRight, Play, Pause, Loader2 } from "lucide-react";
 
 interface BrowseViewProps {
   isMobileView: boolean;
@@ -134,6 +136,7 @@ function ChartGrid({
 
 export function BrowseView({ isMobileView }: BrowseViewProps) {
   const { play, pause, playbackState } = useAudio();
+  const { wifiEnabled } = useSystemSettingsSafe();
   const [topAlbums, setTopAlbums] = useState<ChartItem[]>([]);
   const [topSongs, setTopSongs] = useState<ChartItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -142,11 +145,12 @@ export function BrowseView({ isMobileView }: BrowseViewProps) {
   const [playingItemId, setPlayingItemId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!wifiEnabled) return;
     async function fetchCharts() {
       try {
         const [albumsRes, songsRes] = await Promise.all([
-          fetch("/api/music/charts?type=albums&limit=10"),
-          fetch("/api/music/charts?type=songs&limit=20"),
+          wifiFetch("/api/music/charts?type=albums&limit=10"),
+          wifiFetch("/api/music/charts?type=songs&limit=20"),
         ]);
         const albumsData = await albumsRes.json();
         const songsData = await songsRes.json();
@@ -159,7 +163,7 @@ export function BrowseView({ isMobileView }: BrowseViewProps) {
       }
     }
     fetchCharts();
-  }, []);
+  }, [wifiEnabled]);
 
 
   const handleCarouselPrev = () => {
@@ -205,7 +209,7 @@ export function BrowseView({ isMobileView }: BrowseViewProps) {
     try {
       // Search for track preview URL via server-side API
       const searchQuery = `${item.artist} ${item.name}`;
-      const response = await fetch(
+      const response = await wifiFetch(
         `/api/music/search?term=${encodeURIComponent(searchQuery)}&limit=5`
       );
       const data = await response.json();
@@ -237,6 +241,16 @@ export function BrowseView({ isMobileView }: BrowseViewProps) {
       setLoadingTrack(null);
     }
   };
+
+  if (!wifiEnabled) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
+        <WifiOff className="mb-2 text-muted-foreground" size={44} strokeWidth={1.5} />
+        <h2 className="text-lg font-semibold">No Internet Connection</h2>
+        <p className="text-sm text-muted-foreground">Go to System Settings to check your connection.</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

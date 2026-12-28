@@ -75,7 +75,7 @@ export function buildGroupTools(participantNames: string[], lastSpeaker: string 
     ? eligibleParticipants
     : participantNames;
 
-  return [
+  const tools = [
     {
       type: "function" as const,
       function: {
@@ -159,4 +159,7 @@ export function buildGroupTools(participantNames: string[], lastSpeaker: string 
       },
     },
   ];
+
+  // Waiting for the human only makes sense after another participant spoke.
+  return lastSpeaker === "me" ? tools.filter(tool => tool.function.name !== "wait") : tools;
 }

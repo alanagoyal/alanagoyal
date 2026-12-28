@@ -1,3 +1,5 @@
+import { retryMessage } from "@/lib/messages/delivery";
+import { useSystemSettingsSafe } from "@/lib/system-settings-context";
 import { Sidebar } from "./sidebar";
 import { ChatArea } from "./chat-area";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -258,6 +260,13 @@ export default function App({
         const modifiedInitialConversations = new Map();
 
         for (const savedConv of parsedConversations) {
+          // A pending request cannot survive a reload. Leave it available for manual retry.
+          for (const message of savedConv.messages) {
+            if (message.sending) {
+              delete message.sending;
+              message.failed = true;
+            }
+          }
           if (initialIds.has(savedConv.id)) {
             modifiedInitialConversations.set(savedConv.id, savedConv);
           } else {
@@ -535,6 +544,11 @@ export default function App({
     })
   );
 
+  const { wifiEnabled } = useSystemSettingsSafe();
+  useEffect(() => {
+    if (!wifiEnabled) messageQueue.current.cancelAll();
+  }, [wifiEnabled]);
+
   // Cleanup message queue interval on unmount to prevent resource leaks
   useEffect(() => {
     const queue = messageQueue.current;
@@ -676,6 +690,16 @@ export default function App({
     const { text: messageText, mentions } = extractMessageData(messageHtml);
     if (!messageText.trim()) return;
 
+    const message: Message = {
+      id: uuidv4(),
+      content: messageText,
+      htmlContent: messageHtml,
+      mentions,
+      sender: "me",
+      timestamp: new Date().toISOString(),
+      ...(wifiEnabled ? { sending: true } : { failed: true }),
+    };
+
     // Create a new conversation if no conversation ID is provided or in new conversation mode
     if (!conversationId || isNewConversation) {
       // Validate recipients
@@ -700,16 +724,6 @@ export default function App({
         unreadCount: 0,
       };
 
-      // Create message object
-      const message: Message = {
-        id: uuidv4(),
-        content: messageText,
-        htmlContent: messageHtml,
-        mentions,
-        sender: "me",
-        timestamp: new Date().toISOString(),
-      };
-
       // Combine conversation with first message
       const conversationWithMessage = {
         ...newConversation,
@@ -732,7 +746,7 @@ export default function App({
       setJustSentMessageId(message.id);
       updateUrl(`?id=${newConversation.id}`);
       // Use enqueueUserMessage - the queue will handle group vs 1-on-1 logic
-      messageQueue.current.enqueueUserMessage(conversationWithMessage);
+      if (wifiEnabled) messageQueue.current.enqueueUserMessage(conversationWithMessage);
       return;
     }
 
@@ -744,16 +758,6 @@ export default function App({
       );
       return;
     }
-
-    // Create message object
-    const message: Message = {
-      id: uuidv4(),
-      content: messageText,
-      htmlContent: messageHtml,
-      mentions,
-      sender: "me",
-      timestamp: new Date().toISOString(),
-    };
 
     // Build from the ref (always the latest rendered state) to avoid
     // overwriting AI messages that arrived since the last render
@@ -777,9 +781,19 @@ export default function App({
     setActiveConversation(conversationId);
     setIsNewConversation(false);
     updateUrl(`?id=${conversationId}`);
-    messageQueue.current.enqueueUserMessage(updatedConversation);
+    if (wifiEnabled) messageQueue.current.enqueueUserMessage(updatedConversation);
     clearMessageDraft(conversationId);
   };
+
+  const handleRetry = useCallback((messageId: string) => {
+    const current = conversationsRef.current.find((c) => c.id === activeConversation);
+    if (!current) return;
+    const updated = retryMessage(current, messageId, wifiEnabled);
+    if (!updated) return;
+    setConversations((prev) => prev.map((c) => c.id === current.id ? updated : c));
+    messageQueue.current.enqueueUserMessage(updated);
+    soundEffects.playSentSound();
+  }, [activeConversation, wifiEnabled]);
 
   // Method to handle conversation deletion
   const handleDeleteConversation = (id: string) => {
@@ -1145,6 +1159,7 @@ export default function App({
                 setIsNewConversation(false);
                 selectConversation(null);
               }}
+              onRetry={handleRetry}
               onSendMessage={(message, conversationId) => {
                 setSearchTarget(null);
                 handleSendMessage(message, conversationId);

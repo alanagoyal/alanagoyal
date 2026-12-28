@@ -5,6 +5,7 @@ import { useWindowManager } from "@/lib/window-context";
 import { getAppById } from "@/lib/app-config";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faApple } from "@fortawesome/free-brands-svg-icons";
+import { WifiOff } from "lucide-react";
 import { faWifi, faBatteryFull, faSliders } from "@fortawesome/free-solid-svg-icons";
 import type { IconProp } from "@fortawesome/fontawesome-svg-core";
 import { cn } from "@/lib/utils";
@@ -123,6 +124,7 @@ export function MenuBar({
 }: MenuBarProps) {
   const fileMenuActions = useFileMenuActions();
   const {
+    wifiEnabled,
     focusMode,
     menuBarBackground,
     clockShowDate,
@@ -446,13 +448,18 @@ export function MenuBar({
 
         {/* Wi-Fi */}
         <button
+          aria-label={wifiEnabled ? "Wi-Fi, connected" : "Wi-Fi, off"}
           onClick={() => toggleMenu("wifi")}
           className={cn(
             "flex items-center justify-center w-7 h-5 rounded transition-colors",
             openMenu === "wifi" ? "bg-white/30 dark:bg-white/20" : "can-hover:hover:bg-white/10"
           )}
         >
-          <FontAwesomeIcon icon={faWifi} className="w-4 h-4 text-black dark:text-white" />
+          {wifiEnabled ? (
+            <FontAwesomeIcon icon={faWifi} className="w-4 h-4 text-black dark:text-white" />
+          ) : (
+            <WifiOff className="h-4 w-4 text-black dark:text-white" strokeWidth={2.5} />
+          )}
         </button>
 
         {/* Active Focus status */}

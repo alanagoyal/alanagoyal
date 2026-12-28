@@ -18,6 +18,7 @@ interface MessageBubbleProps {
   isLastUserMessage?: boolean;
   conversation?: Conversation;
   isTyping?: boolean;
+  onRetry?: (messageId: string) => void;
   onReaction?: (messageId: string, reaction: Reaction) => void;
   onOpenChange?: (isOpen: boolean) => void;
   onReactionComplete?: () => void;
@@ -40,6 +41,7 @@ export const MessageBubble = memo(function MessageBubble({
   isLastUserMessage,
   conversation,
   isTyping,
+  onRetry,
   onReaction,
   onOpenChange,
   onReactionComplete,
@@ -386,9 +388,9 @@ export const MessageBubble = memo(function MessageBubble({
                 </div>
               ) : (
                 <Popover
-                  open={isOpen}
+                  open={!!onReaction && isOpen}
                   modal={true}
-                  onOpenChange={handleOpenChange}
+                  onOpenChange={onReaction ? handleOpenChange : undefined}
                 >
                   <PopoverTrigger asChild>
                     <div className="flex flex-col cursor-pointer">
@@ -511,10 +513,21 @@ export const MessageBubble = memo(function MessageBubble({
         {!isSystemMessage && !isMe && <div className="flex-1 bg-background" />}
       </div>
 
-      {/* Show "Delivered" for last message from current user */}
-      {isMe && isLastUserMessage && !isTyping && (
+      {message.failed ? (
+        <div role="status" className="bg-background text-right text-[10px] font-semibold text-[#D70015] dark:text-[#FF6961]">
+          <button
+            type="button"
+            aria-label={onRetry ? "Not Delivered. Retry sending message" : "Not Delivered. Reconnect to retry."}
+            disabled={!onRetry}
+            onClick={() => onRetry?.(message.id)}
+            className="px-1 pt-1 enabled:cursor-pointer enabled:can-hover:hover:underline"
+          >
+            Not Delivered
+          </button>
+        </div>
+      ) : isMe && isLastUserMessage && !isTyping && (
         <div className="text-[10px] text-gray-500 pt-1 pr-1 bg-background text-right">
-          <span className={cn(justSent && "animate-scale-in")}>Delivered</span>
+          <span className={cn(justSent && "animate-scale-in")}>{message.sending ? "Sending…" : "Delivered"}</span>
         </div>
       )}
       {/* Spacer after messages */}

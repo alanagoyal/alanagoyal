@@ -307,7 +307,7 @@ export async function POST(req: NextRequest) {
         "No tool calls in response. Message:",
         JSON.stringify(response.choices[0]?.message, null, 2)
       );
-      return jsonResponse({ actions: [{ action: "wait" }] });
+      return jsonResponse({ error: "No chat action returned" }, { status: 502 });
     }
 
     // Return all actions (supports react + respond in same turn)

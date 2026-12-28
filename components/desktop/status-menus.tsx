@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import {
   Wifi,
+  WifiOff,
   Lock,
   ChevronRight,
   Bluetooth,
@@ -344,7 +345,7 @@ export function ControlCenterMenu({ isOpen, onClose }: ControlCenterMenuProps) {
               "flex items-center justify-center w-6 h-6 rounded-full",
               wifiEnabled ? "bg-blue-500" : "bg-black/10 dark:bg-white/10"
             )}>
-              <Wifi className={cn("w-3.5 h-3.5", wifiEnabled ? "text-white" : "")} />
+              {wifiEnabled ? <Wifi className="h-3.5 w-3.5 text-white" /> : <WifiOff className="h-3.5 w-3.5" />}
             </div>
             <div className="text-left min-w-0">
               <div className="text-xs font-medium truncate">Wi-Fi</div>

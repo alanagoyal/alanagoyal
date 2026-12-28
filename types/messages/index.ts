@@ -1,6 +1,8 @@
 export interface Message {
   id: string;
   content: string;
+  failed?: boolean;
+  sending?: boolean;
   htmlContent?: string;
   sender: "me" | "system" | string;
   timestamp: string;

@@ -13,6 +13,7 @@ interface MessageListProps {
   conversation?: Conversation;
   typingStatus: { conversationId: string; recipient: string } | null;
   conversationId: string | null;
+  onRetry?: (messageId: string) => void;
   onReaction?: (messageId: string, reaction: Reaction) => void;
   onReactionComplete?: () => void;
   messageInputRef?: React.RefObject<{ focus: () => void }>;
@@ -28,6 +29,7 @@ export function MessageList({
   conversation,
   typingStatus,
   conversationId,
+  onRetry,
   onReaction,
   onReactionComplete,
   messageInputRef,
@@ -228,7 +230,8 @@ export function MessageList({
                 isLastUserMessage={index === lastUserMessageIndex}
                 conversation={conversation}
                 isTyping={false}
-                onReaction={onReaction}
+                onRetry={onRetry}
+                onReaction={message.failed ? undefined : onReaction}
                 onOpenChange={(isOpen) => {
                   setActiveMessageId(isOpen ? message.id : null);
                   setIsAnyReactionMenuOpen(isOpen);
@@ -240,7 +243,7 @@ export function MessageList({
                 justSent={message.id === justSentMessageId}
                 isMobileView={isMobileView}
                 hideSenderName={index > 0 && messages[index - 1]?.sender === message.sender}
-                hideTail={index < messages.length - 1 && messages[index + 1]?.sender === message.sender && message.sender !== "system"}
+                hideTail={!message.failed && index < messages.length - 1 && messages[index + 1]?.sender === message.sender && message.sender !== "system"}
               />
             </div>
           </div>

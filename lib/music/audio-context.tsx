@@ -1,5 +1,6 @@
 "use client";
 
+import { isWifiEnabled } from "@/lib/wifi";
 import {
   createContext,
   useContext,
@@ -120,7 +121,7 @@ const defaultState: PlaybackState = {
 export function AudioProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const { volume: systemVolume } = useSystemSettingsSafe();
+  const { wifiEnabled, volume: systemVolume } = useSystemSettingsSafe();
   const [playbackState, setPlaybackState] = useState<PlaybackState>(() => ({
     ...defaultState,
     ...loadStoredState(),
@@ -230,7 +231,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     audio.addEventListener("playing", handlePlaying);
 
     // Restore track from persisted state (but don't auto-play)
-    if (initialState.currentTrack?.previewUrl) {
+    if (isWifiEnabled() && initialState.currentTrack?.previewUrl) {
       audio.src = initialState.currentTrack.previewUrl;
     }
 
@@ -321,6 +322,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     if (!audio) return;
 
     const handleEnded = () => {
+      if (!isWifiEnabled()) return;
       const { repeatMode, queue, queueIndex } = stateRef.current;
 
       if (repeatMode === "one") {
@@ -378,6 +380,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
   // Play a track
   const play = useCallback((track: PlaylistTrack, tracks: PlaylistTrack[]) => {
+    if (!isWifiEnabled()) return;
     const audio = audioRef.current;
     if (!audio) return;
 
@@ -425,14 +428,21 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!wifiEnabled) pause();
+  }, [wifiEnabled, pause]);
+
   const resume = useCallback(() => {
-    if (audioRef.current && playbackState.currentTrack) {
+    if (!isWifiEnabled()) return;
+    if (audioRef.current && playbackState.currentTrack?.previewUrl) {
+      if (!audioRef.current.src) audioRef.current.src = playbackState.currentTrack.previewUrl;
       audioRef.current.play().catch(console.error);
       setPlaybackState((prev) => ({ ...prev, isPlaying: true, error: null }));
     }
   }, [playbackState.currentTrack]);
 
   const next = useCallback(() => {
+    if (!isWifiEnabled()) return;
     const { queue, queueIndex, repeatMode, isPlaying } = stateRef.current;
     if (queue.length === 0) return;
 
@@ -464,6 +474,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const previous = useCallback(() => {
+    if (!isWifiEnabled()) return;
     const { queue, queueIndex, isPlaying } = stateRef.current;
     const audio = audioRef.current;
     if (!audio || queue.length === 0) return;
@@ -496,6 +507,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const seek = useCallback((progress: number) => {
+    if (!isWifiEnabled()) return;
     const audio = audioRef.current;
     if (audio && audio.duration) {
       audio.currentTime = progress * audio.duration;
