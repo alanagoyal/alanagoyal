@@ -271,51 +271,28 @@ async function refreshRecentlyModifiedFiles(cacheKey: string): Promise<RecentlyM
 
     const events: GitHubPushEvent[] = await eventsResponse.json();
 
-    // Filter to only PushEvents and collect commit SHAs with their repos
-    const pushEvents = events.filter((e) => e.type === "PushEvent");
+    const commitInfos = new Map<string, { repo: string; sha: string }>();
+    for (const event of events) {
+      if (event.type !== "PushEvent") continue;
+      const [owner, repo] = event.repo.name.split("/");
+      if (owner.toLowerCase() !== GITHUB_USERNAME || !repo) continue;
 
-    // Collect commit info from push events
-    // Use commits array if available (authenticated), otherwise use head SHA
-    const commitInfos: Array<{
-      repo: string;
-      sha: string;
-    }> = [];
-
-    const seenShas = new Set<string>();
-
-    for (const event of pushEvents) {
-      const repoFullName = event.repo.name;
-      const repoName = repoFullName.split("/")[1];
-
-      // Try commits array first (available with auth)
-      if (event.payload.commits && event.payload.commits.length > 0) {
-        for (const commit of event.payload.commits) {
-          if (commit.distinct && !seenShas.has(commit.sha)) {
-            seenShas.add(commit.sha);
-            commitInfos.push({
-              repo: repoName,
-              sha: commit.sha,
-            });
-          }
-        }
-      } else if (event.payload.head && !seenShas.has(event.payload.head)) {
-        // Fall back to head SHA from push event
-        seenShas.add(event.payload.head);
-        commitInfos.push({
-          repo: repoName,
-          sha: event.payload.head,
-        });
+      const { commits, head } = event.payload;
+      const shas = commits?.length
+        ? commits.filter(commit => commit.distinct).map(commit => commit.sha)
+        : head ? [head] : [];
+      for (const sha of shas) {
+        commitInfos.set(`${repo.toLowerCase()}/${sha}`, { repo, sha });
+        if (commitInfos.size === MAX_COMMITS_TO_FETCH) break;
       }
+      if (commitInfos.size === MAX_COMMITS_TO_FETCH) break;
     }
-
-    // Limit commits to avoid too many API calls
-    const limitedCommits = commitInfos.slice(0, MAX_COMMITS_TO_FETCH);
 
     // Fetch file details for each commit
     const fileMap = new Map<string, RecentlyModifiedFile>();
 
     await Promise.all(
-      limitedCommits.map(async (commitInfo) => {
+      Array.from(commitInfos.values(), async (commitInfo) => {
         try {
           const commitResponse = await fetch(
             `https://api.github.com/repos/${GITHUB_USERNAME}/${commitInfo.repo}/commits/${commitInfo.sha}`,
