@@ -391,11 +391,11 @@ export function getEventsForDay(
     return dayStr >= eventStart && dayStr <= eventEnd;
   });
 
-  // Generate sample events and holidays on-demand
-  const sampleEvents = generateSampleEventsForDay(day);
-  const holidays = getHolidaysForDay(day);
+  return [...getGeneratedEventsForDay(day), ...userEventsForDay];
+}
 
-  return [...holidays, ...sampleEvents, ...userEventsForDay];
+export function getGeneratedEventsForDay(day: Date): CalendarEvent[] {
+  return [...getHolidaysForDay(day), ...generateSampleEventsForDay(day)];
 }
 
 // Month cells have room for only a few rows. Keep user-created events visible
