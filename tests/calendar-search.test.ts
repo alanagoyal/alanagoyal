@@ -71,3 +71,28 @@ test("centers Calendar search selections around their start time", () => {
     null,
   );
 });
+
+test("checks a saved multi-day event only once while searching generated events", () => {
+  let titleReads = 0;
+  const retreat: CalendarEvent = {
+    id: "retreat",
+    get title() {
+      titleReads++;
+      return "Exercise retreat";
+    },
+    startDate: "2026-09-04",
+    endDate: "2026-09-06",
+    isAllDay: true,
+    calendarId: "events",
+  };
+
+  const results = searchCalendarEvents([retreat], DEFAULT_CALENDARS, "exercise", referenceDate, 1);
+
+  assert.deepEqual(results.map(({ id }) => id), [
+    "sample-exercise-2026-09-05",
+    "sample-exercise-2026-09-06",
+    "retreat",
+    "sample-exercise-2026-09-04",
+  ]);
+  assert.equal(titleReads, 1);
+});

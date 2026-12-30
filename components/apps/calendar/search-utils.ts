@@ -1,6 +1,6 @@
 import { addDays, format, parseISO } from "date-fns";
 import { Calendar, CalendarEvent } from "./types";
-import { getEventsForDay } from "./utils";
+import { getGeneratedEventsForDay } from "./utils";
 
 export function getNextCalendarSearchResultIndex(
   currentIndex: number,
@@ -56,7 +56,7 @@ export function searchCalendarEvents(
 
   for (let offset = -dayRadius; offset <= dayRadius; offset += 1) {
     const day = addDays(referenceDate, offset);
-    for (const event of getEventsForDay(events, day)) {
+    for (const event of getGeneratedEventsForDay(day)) {
       if (matchesQuery(event)) results.set(event.id, event);
     }
   }
