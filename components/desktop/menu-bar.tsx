@@ -28,9 +28,9 @@ import { FocusMenu, FOCUS_STATUS_CONFIG } from "./focus-menu";
 import { useFileMenuActions } from "@/lib/file-menu-context";
 import { useSystemSettings } from "@/lib/system-settings-context";
 import {
-  getDelayUntilNextClockRefresh,
+  startDesktopClock,
   getMenuBarClockRefreshMs,
-} from "@/lib/menu-bar-clock";
+} from "@/lib/desktop-clock";
 import type { PodcastNotificationPayload } from "@/types/desktop-notification";
 import type { FinderViewMode } from "@/components/apps/finder/view-mode";
 import type { WeatherTemperatureUnit } from "@/lib/weather";
@@ -176,8 +176,7 @@ export function MenuBar({
     focusMode === "off" ? null : FOCUS_STATUS_CONFIG[focusMode];
 
   useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
+    const updateTime = (now: Date) => {
       const dateParts = [
         clockShowDayOfWeek
           ? now.toLocaleDateString("en-US", { weekday: "short" })
@@ -212,23 +211,12 @@ export function MenuBar({
       setCurrentTime(prefix ? `${prefix} ${time}` : time);
     };
 
-    updateTime();
     const refreshMs = getMenuBarClockRefreshMs({
       clockStyle,
       flashSeparators: clockFlashSeparators,
       showSeconds: clockShowSeconds,
     });
-    let timeout: ReturnType<typeof setTimeout>;
-
-    const scheduleNextUpdate = () => {
-      timeout = setTimeout(() => {
-        updateTime();
-        scheduleNextUpdate();
-      }, getDelayUntilNextClockRefresh(Date.now(), refreshMs));
-    };
-
-    scheduleNextUpdate();
-    return () => clearTimeout(timeout);
+    return startDesktopClock(updateTime, refreshMs);
   }, [
     clockFlashSeparators,
     clockShowAmPm,

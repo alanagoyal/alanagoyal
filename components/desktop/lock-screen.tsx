@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { startDesktopClock } from "@/lib/desktop-clock";
 import Image from "next/image";
 import { useSystemSettings } from "@/lib/system-settings-context";
 import { getWallpaperPath } from "@/lib/os-versions";
@@ -16,8 +17,7 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
   const [isUnlocking, setIsUnlocking] = useState(false);
 
   useEffect(() => {
-    const updateDateTime = () => {
-      const now = new Date();
+    return startDesktopClock((now) => {
       // Time in format "6:24" (no leading zero, no AM/PM)
       const hours = now.getHours();
       const minutes = now.getMinutes().toString().padStart(2, "0");
@@ -29,11 +29,7 @@ export function LockScreen({ onUnlock }: LockScreenProps) {
       const month = now.toLocaleDateString("en-US", { month: "short" });
       const day = now.getDate();
       setCurrentDate(`${weekday} ${month} ${day}`);
-    };
-
-    updateDateTime();
-    const interval = setInterval(updateDateTime, 1000);
-    return () => clearInterval(interval);
+    });
   }, []);
 
   const handleUnlock = () => {
