@@ -209,7 +209,8 @@ function CollapsibleMarkdownSection({
       React.isValidElement<{ "data-collapsible-heading"?: string }>(child) &&
       child.props["data-collapsible-heading"] !== undefined,
   );
-  const bodyStartIndex = headingIndex >= 0 ? headingIndex + 1 : 1;
+  if (headingIndex < 0) return <section {...props}>{children}</section>;
+  const bodyStartIndex = headingIndex + 1;
 
   return (
     <CollapsibleSectionContext.Provider value={contextValue}>
@@ -219,7 +220,12 @@ function CollapsibleMarkdownSection({
         data-section-key={sectionKey}
       >
         {childNodes.slice(0, bodyStartIndex)}
-        {!isCollapsed && childNodes.slice(bodyStartIndex)}
+        {!isCollapsed && (
+          // Match the chevron width plus its gap on each shell.
+          <div className="pl-8 desktop:pl-6">
+            {childNodes.slice(bodyStartIndex)}
+          </div>
+        )}
       </section>
     </CollapsibleSectionContext.Provider>
   );
