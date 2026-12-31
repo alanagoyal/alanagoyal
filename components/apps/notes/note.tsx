@@ -117,7 +117,7 @@ export default function Note({ note: initialNote, isMobile, onBack }: NoteProps)
 
   return (
     <div
-      className="h-full overflow-y-auto bg-background"
+      className="-ml-3 h-full overflow-y-auto bg-background pl-3"
       onClick={() => {
         // Exit edit mode when clicking anywhere outside the textarea
         if (isEditing) {

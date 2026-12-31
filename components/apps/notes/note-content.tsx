@@ -104,7 +104,7 @@ function CollapsibleMarkdownHeading({
   return (
     <Heading
       {...props}
-      className={cn("group/heading", props.className)}
+      className={cn("group/heading -ml-4", props.className)}
       data-collapsible-section-heading
       data-collapsed={section.isCollapsed}
     >
@@ -124,8 +124,7 @@ function CollapsibleMarkdownHeading({
       >
         <span
           className={cn(
-            "section-chevron-shell mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground",
-            "desktop:size-5",
+            "section-chevron-shell flex h-7 w-4 shrink-0 items-center text-muted-foreground desktop:h-5",
             section.isCollapsed
               ? "desktop:opacity-100"
               : "desktop:opacity-0 desktop:can-hover:group-hover/heading:opacity-100 desktop:group-focus-within/heading:opacity-100",
@@ -134,7 +133,7 @@ function CollapsibleMarkdownHeading({
           <ChevronRight
             aria-hidden="true"
             className={cn(
-              "section-chevron size-4 transition-transform motion-reduce:transition-none",
+              "section-chevron size-3.5 transition-transform motion-reduce:transition-none",
               !section.isCollapsed && "rotate-90",
             )}
             strokeWidth={2.25}
@@ -209,8 +208,7 @@ function CollapsibleMarkdownSection({
       React.isValidElement<{ "data-collapsible-heading"?: string }>(child) &&
       child.props["data-collapsible-heading"] !== undefined,
   );
-  if (headingIndex < 0) return <section {...props}>{children}</section>;
-  const bodyStartIndex = headingIndex + 1;
+  const bodyStartIndex = headingIndex >= 0 ? headingIndex + 1 : 1;
 
   return (
     <CollapsibleSectionContext.Provider value={contextValue}>
@@ -220,12 +218,7 @@ function CollapsibleMarkdownSection({
         data-section-key={sectionKey}
       >
         {childNodes.slice(0, bodyStartIndex)}
-        {!isCollapsed && (
-          // Match the chevron width plus its gap on each shell.
-          <div className="pl-8 desktop:pl-6">
-            {childNodes.slice(bodyStartIndex)}
-          </div>
-        )}
+        {!isCollapsed && childNodes.slice(bodyStartIndex)}
       </section>
     </CollapsibleSectionContext.Provider>
   );
