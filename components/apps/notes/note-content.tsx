@@ -104,7 +104,7 @@ function CollapsibleMarkdownHeading({
   return (
     <Heading
       {...props}
-      className={cn("group/heading -ml-4", props.className)}
+      className={cn("group/heading -ml-5", props.className)}
       data-collapsible-section-heading
       data-collapsed={section.isCollapsed}
     >
@@ -124,7 +124,7 @@ function CollapsibleMarkdownHeading({
       >
         <span
           className={cn(
-            "section-chevron-shell flex h-7 w-4 shrink-0 items-center text-muted-foreground desktop:h-5",
+            "section-chevron-shell mr-1 flex h-7 w-4 shrink-0 items-center text-muted-foreground desktop:h-5",
             section.isCollapsed
               ? "desktop:opacity-100"
               : "desktop:opacity-0 desktop:can-hover:group-hover/heading:opacity-100 desktop:group-focus-within/heading:opacity-100",
@@ -133,7 +133,7 @@ function CollapsibleMarkdownHeading({
           <ChevronRight
             aria-hidden="true"
             className={cn(
-              "section-chevron size-3.5 transition-transform motion-reduce:transition-none",
+              "section-chevron size-4 transition-transform motion-reduce:transition-none",
               !section.isCollapsed && "rotate-90",
             )}
             strokeWidth={2.25}
@@ -214,6 +214,7 @@ function CollapsibleMarkdownSection({
     <CollapsibleSectionContext.Provider value={contextValue}>
       <section
         {...props}
+        className={cn(headingIndex >= 0 && "pl-1", props.className)}
         data-collapsible-section
         data-section-key={sectionKey}
       >
