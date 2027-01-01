@@ -108,22 +108,22 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: `Upstream error ${upstream.status}` }, { status: upstream.status });
   }
 
-  const contentRange = upstream.headers.get("content-range");
+  const totalSize = upstream.headers.get("content-range")?.match(/\/(\d+)$/)?.[1];
   const contentLength = upstream.headers.get("content-length");
-  if (contentRange) {
-    const match = contentRange.match(/\/(\d+)$/);
-    if (match) {
-      const totalSize = Number(match[1]);
-      if (Number.isFinite(totalSize) && totalSize > MAX_PDF_BYTES) {
-        return NextResponse.json({ error: "PDF too large" }, { status: 413 });
-      }
-    }
-  } else if (contentLength) {
-    const length = Number(contentLength);
-    if (Number.isFinite(length) && length > MAX_PDF_BYTES) {
-      return NextResponse.json({ error: "PDF too large" }, { status: 413 });
-    }
+  if (Number(totalSize) > MAX_PDF_BYTES || Number(contentLength) > MAX_PDF_BYTES) {
+    void upstream.body?.cancel().catch(() => {});
+    return NextResponse.json({ error: "PDF too large" }, { status: 413 });
   }
+
+  // Once headers are sent, fail the stream instead of returning a truncated PDF.
+  let received = 0;
+  const body = upstream.body?.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, stream) {
+      received += chunk.byteLength;
+      if (received > MAX_PDF_BYTES) throw new Error("PDF too large");
+      stream.enqueue(chunk);
+    },
+  }));
 
   const headers = new Headers(upstream.headers);
   headers.set("Content-Type", "application/pdf");
@@ -131,7 +131,7 @@ export async function GET(request: NextRequest) {
   headers.delete("X-Frame-Options");
   headers.delete("Content-Security-Policy");
 
-  return new NextResponse(upstream.body, {
+  return new NextResponse(body, {
     status: upstream.status,
     headers,
   });
