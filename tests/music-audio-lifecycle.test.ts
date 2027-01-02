@@ -88,3 +88,38 @@ for (const strict of [false, true]) {
     assert.ok(FakeAudio.instances.every((audio) => audio.paused), "unmount stops all owned audio");
   });
 }
+
+test("pagehide saves the live position between progress ticks and restores paused", async () => {
+  sessionStorage.clear();
+  localStorage.clear();
+  const root = createRoot(document.createElement("div"));
+  let context!: ReturnType<typeof useAudio>;
+  function Consumer() { context = useAudio(); return null; }
+  // eslint-disable-next-line react/no-children-prop
+  const provider = createElement(AudioProvider, { children: createElement(Consumer) });
+  const hide = () => window.dispatchEvent(new dom.window.Event("pagehide"));
+  try {
+    await act(async () => { root.render(provider); });
+    await act(async () => { context.play(first, [first, second]); });
+    const audio = FakeAudio.instances.at(-1)!;
+    audio.currentTime = 18;
+    hide();
+
+    await act(async () => { root.render(null); });
+    await act(async () => { root.render(provider); });
+    const restored = FakeAudio.instances.at(-1)!;
+    await act(async () => { restored.dispatchEvent(new Event("loadedmetadata")); });
+    assert.equal(restored.currentTime, 18);
+    assert.equal(restored.paused, true);
+    assert.deepEqual(context.playbackState.queue, [first, second]);
+
+    await act(async () => { context.seek(0.25); });
+    hide();
+    assert.equal(JSON.parse(sessionStorage.getItem("music-playback-state")!).progress, 0.25);
+  } finally {
+    await act(async () => { root.unmount(); });
+  }
+  sessionStorage.clear();
+  hide();
+  assert.equal(sessionStorage.getItem("music-playback-state"), null);
+});

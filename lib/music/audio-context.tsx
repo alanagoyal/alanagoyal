@@ -157,25 +157,6 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Debounced save - only saves after 1 second of no changes
-  const debouncedSave = useCallback((state: PlaybackState) => {
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-    saveTimeoutRef.current = setTimeout(() => {
-      saveState({
-        volume: state.volume,
-        isShuffle: state.isShuffle,
-        repeatMode: state.repeatMode,
-        currentTrack: state.currentTrack,
-        progress: state.progress,
-        queue: state.queue,
-        originalQueue: state.originalQueue,
-        queueIndex: state.queueIndex,
-      });
-    }, 1000);
-  }, []);
-
   // Immediate save for important changes (track change, settings)
   const immediateSave = useCallback((state: PlaybackState) => {
     if (saveTimeoutRef.current) {
@@ -246,14 +227,25 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     };
   }, [recordRecentlyPlayed]);
 
-  // Cleanup save timeout on unmount
+  // Continuous playback resets the debounce before it can save. Sample the
+  // audio element on page exit, even between the 100 ms progress ticks.
   useEffect(() => {
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
+    const saveOnPageHide = () => {
+      const state = stateRef.current;
+      if (!state.currentTrack) return;
+      const audio = audioRef.current;
+      const progress =
+        state.isPlaying && audio && Number.isFinite(audio.duration) && audio.duration > 0
+          ? audio.currentTime / audio.duration
+          : state.progress;
+      immediateSave({ ...state, progress });
     };
-  }, []);
+
+    window.addEventListener("pagehide", saveOnPageHide);
+    return () => {
+      window.removeEventListener("pagehide", saveOnPageHide);
+    };
+  }, [immediateSave]);
 
   // Update audio volume when state or system volume changes
   useEffect(() => {
@@ -265,8 +257,10 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
   // Debounced save for progress updates
   useEffect(() => {
-    debouncedSave(stateRef.current);
-  }, [playbackState.progress, debouncedSave]);
+    const timeout = setTimeout(() => immediateSave(stateRef.current), 1000);
+    saveTimeoutRef.current = timeout;
+    return () => clearTimeout(timeout);
+  }, [playbackState.progress, immediateSave]);
 
   // Immediate save for important state changes
   const prevTrackRef = useRef(playbackState.currentTrack?.id);
